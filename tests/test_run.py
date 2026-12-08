@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -153,7 +154,8 @@ def test_run_rejects_invalid_selections_and_options(
     result = invoke_run(tmp_path, monkeypatch, document, reject_request, *args)
 
     assert result.exit_code == 2
-    assert message in result.stderr
+    error_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stderr)
+    assert message in error_text
 
 
 def test_run_rejects_an_invalid_gate_file(
