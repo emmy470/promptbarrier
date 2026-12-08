@@ -46,3 +46,7 @@ jobs:
           "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --help
           "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --version
           "$RUNNER_TEMP/promptcanon-wheel/bin/python" -m promptcanon --help
+
+      - name: Configuration smoke test
+        run: |
+          "$RUNNER_TEMP/promptcanon-wheel/bin/python" -c "from promptcanon.config import load_config; load_config('examples/gate.yaml')"

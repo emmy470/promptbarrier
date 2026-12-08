@@ -6,7 +6,7 @@
 
 **给提示词和智能体写回归测试。**
 
-v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版可安装并验证 CLI 入口。
+v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版已支持 `gate.yaml` v1 的加载与字段校验。
 
 [![CI](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml?query=branch%3Amain)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
@@ -47,7 +47,16 @@ uv run --locked promptcanon --version
 
 ## 配置契约
 
-计划中的 `gate.yaml` 将声明评测用例、模型端点、断言、门禁阈值和基线路径。首个可运行样例采用合成数据和 Mock 端点。
+`gate.yaml` 声明评测用例、模型端点、断言、门禁阈值和基线路径。安装开发版后，在项目目录中可用 Python 加载合成配置。
+
+```python
+from promptcanon.config import load_config
+
+config = load_config("examples/gate.yaml")
+print(len(config.endpoints), len(config.cases))  # 1 2
+```
+
+配置错误会指出字段路径，例如 `cases[0].input.messages`。[合成配置](examples/gate.yaml) · [字段说明](docs/gate-config.md)
 
 ## CI 集成
 
@@ -72,7 +81,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 ## 路线图
 
 - [x] Python 包、CLI 入口与 CI 骨架
-- [ ] `gate.yaml` 契约、Mock 和 OpenAI 兼容端点、断言执行
+- [x] `gate.yaml` v1 契约与配置校验
+- [ ] Mock 和 OpenAI 兼容端点、断言执行
 - [ ] 基线对比、质量与成本门禁、报告和 GitHub Action
 - [ ] 可运行样例、发布文档和 v0.1 首发
 

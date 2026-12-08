@@ -1,0 +1,56 @@
+# `gate.yaml` v1 配置契约
+
+用 Python 加载仓库中的合成配置。配置检查在本地完成，读取的是文件中的端点声明和环境变量名称。
+
+```python
+from promptcanon.config import ConfigError, load_config
+
+try:
+    config = load_config("examples/gate.yaml")
+    print(len(config.endpoints), len(config.cases))  # 1 2
+except ConfigError as error:
+    print(error)
+```
+
+`load_config()` 默认读取当前目录的 `gate.yaml`，支持 UTF-8 文件及可选的 BOM。字段错误使用 `cases[0].assert.value` 这样的路径，列表索引从 0 开始。YAML 格式错误和重复键报告行、列。[合成配置](../examples/gate.yaml)
+
+## 顶层字段
+
+| 字段 | 约束与默认值 |
+| --- | --- |
+| `version` | 必填，整数 `1` |
+| `defaults` | 可省略。默认 `timeout_s: 30`、`temperature: 0`、`max_tokens: 1024`、`concurrency: 8` |
+| `endpoints` | 至少一个端点，`name` 唯一 |
+| `cases` | 至少一个用例，`id` 唯一 |
+| `thresholds` | 可省略，各数值门槛默认未设置，`fail_on_critical_tag` 默认 `false` |
+| `baseline` | 可省略。填写基线路径时，加载配置会保留路径文本 |
+
+超时单位为秒，必须为正数。`temperature` 范围为 `[0, 2]`，`max_tokens` 和 `concurrency` 必须为正整数。配置字段按 YAML 类型检查，字符串形式的数值和布尔值会报错。
+
+## 端点与用例
+
+- 端点填写 `name`、`provider: openai-compatible`、`base_url` 和 `model`。基础地址使用 HTTP 或 HTTPS，凭据由 `api_key_env` 声明的环境变量提供。无需认证的端点可省略 `api_key_env`，也可填 `null` 或 `""`。
+- `price_per_1k_input` 和 `price_per_1k_output` 可各自省略，填写时使用非负数，单位为 USD / 千 token。
+- 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色与文本，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
+- `description` 和 `tags` 可省略。`weight` 为正整数，默认 `1`。`expect` 默认为 `pass`，设为 `fail` 表示断言预期判为失败。
+
+## 断言
+
+| `assert.type` | 参数 |
+| --- | --- |
+| `exact`、`contains`、`not_contains` | `value` 为字符串 |
+| `regex` | `value` 为可编译的 Python 正则表达式 |
+| `json_schema` | `json_schema` 取对象或布尔值。默认草案为 2020-12，也可用 `$schema` 声明 `jsonschema` 支持的草案 |
+| `llm_judge` | `endpoint` 引用已声明的端点名，`rubric` 为评审标准，`min_score` 为 `[0, 1]` 范围内的数值 |
+
+## 门槛
+
+| 字段 | 范围与单位 |
+| --- | --- |
+| `min_pass_rate` | `[0, 1]` 比例 |
+| `max_case_cost_usd` | 非负数，美元 |
+| `max_total_cost_increase_pct` | 非负数，百分数。`20` 表示 20% |
+| `max_p95_latency_ms` | 正数，毫秒 |
+| `fail_on_critical_tag` | 布尔值。启用时，带 `critical` 标签的用例失败将直接阻断 |
+
+门禁执行阶段约定退出码 `0` 表示通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。

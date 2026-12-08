@@ -1,0 +1,50 @@
+version: 1
+defaults:
+  timeout_s: 30
+  temperature: 0
+  max_tokens: 1024
+  concurrency: 8
+
+endpoints:
+  - name: local-demo
+    provider: openai-compatible
+    base_url: http://127.0.0.1:8080/v1
+    model: demo-model
+    api_key_env: null
+
+cases:
+  - id: order-summary-valid-json
+    description: 合成订单摘要须符合 JSON Schema
+    tags: [json, critical]
+    weight: 3
+    input:
+      messages:
+        - role: system
+          content: 只返回含有 order_id 和 total 的 JSON 对象。
+        - role: user
+          content: 合成订单 DEMO-001，共 199.50 元。
+    assert:
+      type: json_schema
+      json_schema:
+        type: object
+        required: [order_id, total]
+        properties:
+          order_id: {type: string}
+          total: {type: number}
+    expect: pass
+
+  - id: refund-policy-mentions-window
+    input:
+      messages:
+        - role: user
+          content: 演示店铺支持 7 天内退款。请用一句话说明退款期限。
+    assert:
+      type: contains
+      value: "7 天"
+
+thresholds:
+  min_pass_rate: 0.95
+  max_p95_latency_ms: 8000
+  fail_on_critical_tag: true
+
+baseline: gate.baseline.json
