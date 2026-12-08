@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">promptcanon</title>
+  <desc id="desc">A prompt bubble with a check mark for a passed regression test.</desc>
+  <defs>
+    <linearGradient id="background" x1="23" y1="18" x2="142" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#102B46"/>
+      <stop offset="1" stop-color="#145965"/>
+    </linearGradient>
+  </defs>
+  <rect x="7" y="7" width="146" height="146" rx="34" fill="url(#background)" stroke="#66BDB8" stroke-opacity=".26"/>
+  <g fill="none" stroke="#EAFBF9" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M111 83V53a12 12 0 0 0-12-12H45a12 12 0 0 0-12 12v45a12 12 0 0 0 12 12h9v15l18-15h16"/>
+    <path d="m51 62 11 10-11 10m23 0h13"/>
+  </g>
+  <circle cx="112" cy="108" r="23" fill="#51DEC3" stroke="#164453" stroke-width="4"/>
+  <path d="m103 108 6 6 12-13" fill="none" stroke="#102B46" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

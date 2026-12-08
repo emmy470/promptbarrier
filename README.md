@@ -1,6 +1,16 @@
-# promptcanon
+<p align="center">
+  <img src="./assets/logo.svg" width="112" alt="promptcanon Logo">
+</p>
 
-给 Prompt 和 Agent 写回归测试。v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版可安装并验证 CLI 入口。
+# promptcanon · 提示词与智能体回归门禁
+
+**给提示词和智能体写回归测试。**
+
+v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版可安装并验证 CLI 入口。
+
+[![CI](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml?query=branch%3Amain)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](LICENSE)
 
 ## 安装
 
@@ -72,4 +82,4 @@ uv run --locked --extra dev pytest --cov=promptcanon
 
 ## 作者与致谢
 
-- **作者**：emmy470（GitHub：https://github.com/emmy470）｜ KingSleyF（Gitee：https://gitee.com/KingSleyF）
+GitHub：[https://github.com/emmy470](https://github.com/emmy470) ｜ Gitee：[https://gitee.com/KingSleyF](https://gitee.com/KingSleyF)
