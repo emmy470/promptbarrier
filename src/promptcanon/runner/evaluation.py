@@ -1,0 +1,125 @@
+"""Evaluate model completions against the assertions in a gate configuration."""
+
+from dataclasses import dataclass
+from typing import Literal
+
+import httpx
+
+from promptcanon.assertions import AssertionResult, evaluate_text
+from promptcanon.assertions.json_schema import evaluate_json_schema
+from promptcanon.config import ConfigError
+from promptcanon.models import Case, GateConfig, JsonSchemaAssertion, JudgeAssertion, TextAssertion
+from promptcanon.runner.executor import (
+    CompletionRequest,
+    ExecutionError,
+    ExecutionResult,
+    execute_requests,
+)
+from promptcanon.runner.llm_judge import evaluate_judge, judge_input
+from promptcanon.runner.providers import ProviderResponseError
+
+
+@dataclass(frozen=True, slots=True)
+class CaseResult:
+    execution: ExecutionResult
+    expect: Literal["pass", "fail"]
+    assertion: AssertionResult | None = None
+    error: ExecutionError | None = None
+    judge: ExecutionResult | None = None
+
+    @property
+    def assertion_status(self) -> Literal["pass", "fail"] | None:
+        if self.assertion is None:
+            return None
+        return "pass" if self.assertion.passed else "fail"
+
+    @property
+    def status(self) -> Literal["pass", "fail", "error"]:
+        if self.error is not None:
+            return "error"
+        return "pass" if self.assertion_status == self.expect else "fail"
+
+    @property
+    def reason(self) -> str | None:
+        if self.error is not None:
+            return self.error.message
+        if self.status == "pass":
+            return None
+        assert self.assertion is not None
+        return self.assertion.reason or "用例预期断言失败，实际通过"
+
+
+async def evaluate(
+    client: httpx.AsyncClient,
+    config: GateConfig,
+    *,
+    endpoint_name: str | None = None,
+    tag: str | None = None,
+) -> list[CaseResult]:
+    """Run the selected cases and resolve any judge against the full endpoint list."""
+    endpoints = {endpoint.name: endpoint for endpoint in config.endpoints}
+    selected_endpoints = config.endpoints
+    if endpoint_name is not None:
+        if endpoint_name not in endpoints:
+            raise ConfigError(f"未配置端点 {endpoint_name!r}")
+        selected_endpoints = [endpoints[endpoint_name]]
+
+    cases = {case.id: case for case in config.cases if tag is None or tag in case.tags}
+    if not cases:
+        raise ConfigError(f"标签 {tag!r} 未匹配任何用例")
+
+    executions = await execute_requests(
+        client,
+        config.defaults,
+        (
+            CompletionRequest(endpoint, case.id, case.input)
+            for endpoint in selected_endpoints
+            for case in cases.values()
+        ),
+    )
+    judge_requests: dict[tuple[str, str], CompletionRequest] = {}
+    for execution in executions:
+        case = cases[execution.case_id]
+        assertion = case.assertion
+        if isinstance(assertion, JudgeAssertion) and execution.completion is not None:
+            judge_requests[execution.endpoint_name, case.id] = CompletionRequest(
+                endpoints[assertion.endpoint],
+                case.id,
+                judge_input(assertion, case.input, execution.completion.text),
+            )
+    judge_results = await execute_requests(client, config.defaults, judge_requests.values())
+    judges = dict(zip(judge_requests, judge_results, strict=True))
+
+    return [
+        _evaluate_case(
+            cases[execution.case_id],
+            execution,
+            judges.get((execution.endpoint_name, execution.case_id)),
+        )
+        for execution in executions
+    ]
+
+
+def _evaluate_case(
+    case: Case, execution: ExecutionResult, judge: ExecutionResult | None
+) -> CaseResult:
+    error = execution.error or (judge.error if judge is not None else None)
+    if error is not None:
+        return CaseResult(execution, case.expect, error=error, judge=judge)
+
+    assert execution.completion is not None
+    try:
+        if isinstance(case.assertion, TextAssertion):
+            result = evaluate_text(case.assertion, execution.completion.text)
+        elif isinstance(case.assertion, JsonSchemaAssertion):
+            result = evaluate_json_schema(case.assertion, execution.completion.text)
+        else:
+            assert judge is not None and judge.completion is not None
+            result = evaluate_judge(case.assertion, judge.completion.text)
+    except ConfigError as exc:
+        return CaseResult(execution, case.expect, error=ExecutionError("config", str(exc)))
+    except ProviderResponseError as exc:
+        return CaseResult(
+            execution, case.expect, error=ExecutionError("response", str(exc)), judge=judge
+        )
+    return CaseResult(execution, case.expect, assertion=result, judge=judge)

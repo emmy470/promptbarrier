@@ -45,6 +45,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --help
           "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --version
+          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" run --help
           "$RUNNER_TEMP/promptcanon-wheel/bin/python" -m promptcanon --help
 
       - name: Configuration smoke test

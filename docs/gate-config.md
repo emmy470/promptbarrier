@@ -32,7 +32,7 @@ except ConfigError as error:
 - 端点填写 `name`、`provider: openai-compatible`、`base_url` 和 `model`。基础地址使用 HTTP 或 HTTPS，凭据由 `api_key_env` 声明的环境变量提供。无需认证的端点可省略 `api_key_env`，也可填 `null` 或 `""`。
 - `price_per_1k_input` 和 `price_per_1k_output` 可各自省略，填写时使用非负数，单位为 USD / 千 token。
 - 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色与文本，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
-- `description` 和 `tags` 可省略。`weight` 为正整数，默认 `1`。`expect` 默认为 `pass`，设为 `fail` 表示断言预期判为失败。
+- `description` 和 `tags` 可省略。`weight` 为正整数，默认 `1`。`expect` 默认为 `pass`，可设为 `fail` 来验证断言失败的情形。断言结果与 `expect` 一致时用例通过。
 
 ### OpenAI 兼容文本请求
 
@@ -62,6 +62,30 @@ Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 
 文本断言使用回复原文。默认区分大小写，空格、换行与 Unicode 字符的具体写法均参与匹配。`value` 为空字符串时，`exact` 仅匹配空回复，`contains` 总是通过，`not_contains` 总是失败，`regex` 匹配零宽位置。
 
 Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 `promptcanon.assertions.evaluate_text(assertion, output)`。`result.passed` 表示规则是否满足，失败时 `result.reason` 提供原因。`expect` 声明用例预期的断言结果。[断言测试](../tests/test_assertions.py)
+
+### JSON Schema
+
+`json_schema` 先解析完整回复，再按配置的草案验证。回复可包含首尾空白，根值可以是对象、数组或标量。重复对象键、非有限数字和代码围栏会导致断言失败。结构校验失败时返回首个失败的 JSON 路径和约束关键字。`$ref` 在本地解析，无法解析时记为配置错误。[JSON Schema 测试](../tests/test_json_schema.py)
+
+### 模型评审
+
+用例显式声明 `type: llm_judge` 后，执行器会把用例消息、被测回复和 `rubric` 作为评审材料发送到 `assert.endpoint`。评审端点须返回形如 `{"score": 0.8}` 的 JSON 对象，得分在 `[0, 1]` 内且达到 `min_score` 时断言通过。评审请求沿用端点认证、并发、超时和重试规则，调用失败或评分格式有误时记为执行错误。[模型评审测试](../tests/test_llm_judge.py)
+
+## 运行
+
+```shell
+promptcanon run --config gate.yaml --endpoint local-demo --tag critical --concurrency 4 --format json
+```
+
+| 参数 | 行为 |
+| --- | --- |
+| `--config FILE` | 配置文件，默认为当前目录的 `gate.yaml` |
+| `--endpoint NAME` | 选择被测端点，缺省时评测所有声明的端点。评审端点仍从完整配置解析 |
+| `--tag TAG` | 只运行声明该标签的用例 |
+| `--concurrency N` | 覆盖 `defaults.concurrency`，`N` 为正整数 |
+| `--format` | `text`、`json` 或 `junit`，默认 `text` |
+
+`run` 输出端点、用例 ID、结果和失败原因。JSON 还提供用量、耗时、尝试次数与评审分数。当前按用例结果决定退出码。配置错误返回 `2`，其他执行错误返回 `3`，用例未达到预期返回 `1`，全部达到预期返回 `0`。多种结果同时出现时按上述顺序决定退出码。基线和阈值判定随门禁引擎接入。[命令联测](../tests/test_run.py)
 
 ## 门槛
 
