@@ -5,6 +5,7 @@
 - 初始化 Python 包、`promptcanon` 与 `python -m promptcanon` 入口，提供帮助和版本查询。
 - 添加依赖锁文件、测试及 GitHub Actions 构建与安装检查。
 - 支持 `gate.yaml` v1 的本地加载与校验，附合成配置和字段路径报错。
+- 添加 OpenAI 兼容文本适配器，解析回复与 token 用量，并区分 HTTP、传输、超时和响应格式错误。
 
 ## 作者与致谢
 
