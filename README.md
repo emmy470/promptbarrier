@@ -6,7 +6,7 @@
 
 **给提示词和智能体写回归测试。**
 
-v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版已支持 `gate.yaml` v1 配置校验和 OpenAI 兼容端点的并发执行。
+v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版已支持 `gate.yaml` v1 配置校验、OpenAI 兼容端点的并发执行和文本断言。
 
 [![CI](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml?query=branch%3Amain)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
@@ -84,7 +84,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] `gate.yaml` v1 契约与配置校验
 - [x] OpenAI 兼容端点适配及模拟 HTTP 测试
 - [x] 异步并发执行、重试和超时分类
-- [ ] 文本与 JSON Schema 断言、可选模型评审和 `run` 命令
+- [x] `exact`、`contains`、`not_contains` 和 `regex` 文本断言
+- [ ] JSON Schema 断言、可选模型评审和 `run` 命令
 - [ ] 基线对比、质量与成本门禁、报告和 GitHub Action
 - [ ] 可运行样例、发布文档和 v0.1 首发
 
