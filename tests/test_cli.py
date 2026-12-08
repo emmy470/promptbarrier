@@ -1,3 +1,4 @@
+import re
 import runpy
 import sys
 from importlib.metadata import version
@@ -15,7 +16,8 @@ def test_module_help(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
         runpy.run_module("promptcanon", run_name="__main__")
 
     assert result.value.code == 0
-    assert "--version" in capsys.readouterr().out
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+    assert "--version" in help_text
 
 
 def test_version_matches_installed_metadata() -> None:
