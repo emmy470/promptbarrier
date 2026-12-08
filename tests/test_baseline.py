@@ -276,6 +276,7 @@ def test_rejects_malformed_baseline_files(tmp_path: Path, raw: bytes, message: s
         (("version",), True),
         (("created_at",), "2026-12-08T12:00:00"),
         (("cases_digest",), "synthetic-invalid-digest"),
+        (("reason",), "  "),
         (("endpoints", "local-demo", "pass_rate"), 2.0),
         (("endpoints", "local-demo", "cases", "order-summary-valid-json", "tokens", "input"), -1),
     ],

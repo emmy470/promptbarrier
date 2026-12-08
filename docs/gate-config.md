@@ -23,7 +23,7 @@ except ConfigError as error:
 | `endpoints` | 至少一个端点，`name` 唯一 |
 | `cases` | 至少一个用例，`id` 唯一 |
 | `thresholds` | 可省略，各数值门槛默认未设置，`fail_on_critical_tag` 默认 `false` |
-| `baseline` | 可省略。`run` 以 YAML 所在目录解析相对路径，也支持绝对路径 |
+| `baseline` | 可省略，默认使用 YAML 同目录的 `gate.baseline.json`。`run` 和 `baseline update` 均以 YAML 所在目录解析相对路径，也支持绝对路径 |
 
 超时单位为秒，必须为正数。`temperature` 范围为 `[0, 2]`，`max_tokens` 和 `concurrency` 必须为正整数。配置字段按 YAML 类型检查，字符串形式的数值和布尔值会报错。
 
@@ -114,6 +114,17 @@ restored = load_baseline("gate.baseline.json")
 ```shell
 promptcanon compare --base before.json --head after.json
 ```
+
+## 更新基线
+
+```shell
+promptcanon baseline update --config examples/gate.yaml --reason "调整订单摘要格式"
+promptcanon run --config examples/gate.yaml
+```
+
+`--config` 默认读取当前目录的 `gate.yaml`。提供 `--reason` 时，非空白文本会原样写入 v1 基线的 `reason` 字段。该字段可省略，既有 v1 基线可直接读取。
+
+`baseline update` 评测所有端点和用例，写入完整结果中的通过与失败状态。退出码 `0` 表示写入成功，之后的 `run` 会读取新基线并检查当前阈值。配置或文件错误返回 `2`，请求等执行错误返回 `3`，原基线保留。目标文件已存在时，会在评测前校验其 v1 基线格式。[更新命令测试](../tests/test_baseline_update.py)
 
 ## 门槛
 

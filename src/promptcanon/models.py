@@ -225,6 +225,7 @@ class Baseline(_ConfigModel):
     created_at: AwareDatetime
     cases_digest: Sha256Digest
     endpoints: Annotated[dict[NonBlank, BaselineEndpoint], Field(min_length=1)]
+    reason: NonBlank | None = None
 
     @field_validator("created_at", mode="before")
     @classmethod
