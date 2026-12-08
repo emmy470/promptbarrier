@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Lint
+        run: uv run --no-sync ruff check .
+
+      - name: Format check
+        run: uv run --no-sync ruff format --check .
+
+      - name: Type check
+        run: uv run --no-sync mypy
+
+      - name: Tests
+        run: uv run --no-sync pytest --cov=promptcanon
+
+      - name: Build and install wheel
+        run: |
+          uv build --no-sources
+          uv venv "$RUNNER_TEMP/promptcanon-wheel"
+          uv pip install --python "$RUNNER_TEMP/promptcanon-wheel/bin/python" dist/*.whl
+
+      - name: CLI smoke test
+        run: |
+          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --help
+          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --version
+          "$RUNNER_TEMP/promptcanon-wheel/bin/python" -m promptcanon --help
