@@ -11,6 +11,7 @@ from promptcanon.baseline.store import baseline_path, build_baseline, load_basel
 from promptcanon.config import ConfigError, load_config
 from promptcanon.models import Baseline, GateConfig
 from promptcanon.report import OutputFormat, render_results
+from promptcanon.report.console import print_console
 from promptcanon.runner.evaluation import CaseResult, evaluate, evaluation_error_code
 
 app = typer.Typer(
@@ -58,7 +59,10 @@ def run(
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from None
 
-    typer.echo(render_results(results, output_format, gate=gate))
+    if output_format == OutputFormat.TEXT:
+        print_console(results, gate=gate)
+    else:
+        typer.echo(render_results(results, output_format, gate=gate))
     if gate.exit_code:
         raise typer.Exit(gate.exit_code)
 
@@ -80,7 +84,7 @@ def update_baseline(
         results = asyncio.run(_evaluate_run(settings))
         error_code = evaluation_error_code(results)
         if error_code is not None:
-            typer.echo(render_results(results, OutputFormat.TEXT), err=True)
+            print_console(results, stderr=True)
             raise typer.Exit(error_code)
         write_baseline(target, build_baseline(settings, results, reason=reason))
     except ConfigError as exc:

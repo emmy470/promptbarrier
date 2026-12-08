@@ -83,11 +83,29 @@ promptcanon run --config gate.yaml --endpoint local-demo --tag critical --concur
 | `--endpoint NAME` | 选择被测端点，缺省时评测所有声明的端点。评审端点仍从完整配置解析 |
 | `--tag TAG` | 只运行声明该标签的用例 |
 | `--concurrency N` | 覆盖 `defaults.concurrency`，`N` 为正整数 |
-| `--format` | `text`、`json` 或 `junit`，默认 `text` |
-
-`run` 输出逐用例结果、各端点的汇总指标和门禁诊断。JSON 保留 `summary` 和 `results`，并通过 `gate` 提供门禁退出码、阈值诊断与基线对比。JUnit 在逐用例结果外为违反的门禁规则添加失败项，告警记录在 `system-out`。[命令联测](../tests/test_run.py)
+| `--format` | `text`、`markdown`、`json` 或 `junit`，默认 `text` |
 
 退出码按优先级依次为配置错误 `2`、执行错误 `3`、门禁失败 `1`，其余为通过 `0`。运行未完成时，输出保留逐用例状态与错误原因，并跳过汇总门禁。`--endpoint` 对比指定端点。`--tag` 只运行部分用例时，绝对阈值针对所选用例检查，基线对比保留逐用例差异并跳过汇总差值与总费用涨幅检查。用例指纹与删除告警仍以全量配置判定。
+
+### 报告格式
+
+| 格式 | 内容 |
+| --- | --- |
+| `text` | Rich 终端状态、逐用例诊断、端点汇总和门禁退出码 |
+| `markdown` | 端点基线差值、逐用例结果和门禁诊断表格 |
+| `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异 |
+| `junit` | 用例及阈值失败项，`properties` 记录逐用例统计和门禁退出码，`system-out` 提供汇总与告警 |
+
+报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
+
+```python
+from promptcanon.report import OutputFormat, render_results
+
+reports = {
+    output_format.value: render_results(results, output_format, gate=gate)
+    for output_format in OutputFormat
+}
+```
 
 ## 基线文件
 
