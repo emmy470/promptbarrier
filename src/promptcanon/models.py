@@ -28,6 +28,7 @@ from pydantic_core import InitErrorDetails
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 UnitFraction = Annotated[float, Field(ge=0, le=1)]
 JsonSchema = dict[str, JsonValue] | bool
+TextAssertionType = Literal["exact", "contains", "not_contains", "regex"]
 
 
 class _ConfigModel(BaseModel):
@@ -78,7 +79,7 @@ class CaseInput(_ConfigModel):
 
 
 class TextAssertion(_ConfigModel):
-    type: Literal["exact", "contains", "not_contains", "regex"]
+    type: TextAssertionType
     value: str
 
     @field_validator("value")

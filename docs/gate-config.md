@@ -52,10 +52,16 @@ Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 
 
 | `assert.type` | 参数 |
 | --- | --- |
-| `exact`、`contains`、`not_contains` | `value` 为字符串 |
-| `regex` | `value` 为可编译的 Python 正则表达式 |
+| `exact` | `value` 为字符串，回复全文与其完全一致时通过 |
+| `contains` | `value` 为字符串，回复包含该字面子串时通过 |
+| `not_contains` | `value` 为字符串，在回复中找不到该字面子串时通过 |
+| `regex` | `value` 为可编译的 Python 正则表达式，`re.search` 在回复中找到匹配时通过 |
 | `json_schema` | `json_schema` 取对象或布尔值。默认草案为 2020-12，也可用 `$schema` 声明 `jsonschema` 支持的草案 |
 | `llm_judge` | `endpoint` 引用已声明的端点名，`rubric` 为评审标准，`min_score` 为 `[0, 1]` 范围内的数值 |
+
+文本断言使用回复原文。默认区分大小写，空格、换行与 Unicode 字符的具体写法均参与匹配。`value` 为空字符串时，`exact` 仅匹配空回复，`contains` 总是通过，`not_contains` 总是失败，`regex` 匹配零宽位置。
+
+Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 `promptcanon.assertions.evaluate_text(assertion, output)`。`result.passed` 表示规则是否满足，失败时 `result.reason` 提供原因。`expect` 声明用例预期的断言结果。[断言测试](../tests/test_assertions.py)
 
 ## 门槛
 
