@@ -49,7 +49,9 @@ def prepare(fixtures: Path) -> None:
         base_url=f"http://127.0.0.1:{port}/v1", price_per_1k_input=1.0, price_per_1k_output=0.0
     )
     config["thresholds"]["max_total_cost_increase_pct"] = 20
-    (fixtures / "gate.yaml").write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
+    (fixtures / "gate.yaml").write_text(
+        yaml.safe_dump(config, allow_unicode=True), encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":
