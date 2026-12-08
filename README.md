@@ -37,6 +37,12 @@ uv run --locked promptcanon run --config examples/gate.yaml
 
 `run` 返回 `0` 表示门禁通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。通过率、费用和延迟门槛由 `gate.yaml` 声明。[门禁规则](docs/gate-config.md#门槛)
 
+默认使用 Rich 终端报告。`--format` 也支持 `markdown`、`json` 和 `junit`。[报告格式](docs/gate-config.md#报告格式)
+
+```shell
+uv run --locked promptcanon run --config examples/gate.yaml --format markdown
+```
+
 确认评测变化后，重新评测全量用例并记录更新原因。[更新基线](docs/gate-config.md#更新基线)
 
 ```shell
@@ -106,7 +112,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] 基线指纹、读取和原子写入
 - [x] 基线对比与质量、成本、延迟门禁
 - [x] 基线更新命令与原因记录
-- [ ] 报告和 GitHub Action
+- [x] Rich 终端、Markdown、JSON 和 JUnit 报告
+- [ ] GitHub Action 与 PR 摘要
 - [ ] 可运行样例、发布文档和 v0.1 首发
 
 ## 许可与贡献

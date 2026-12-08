@@ -247,6 +247,20 @@ def test_run_junit_distinguishes_failures_from_execution_errors(
     assert "synthetic private error body" not in result.stdout
 
 
+def test_run_markdown_keeps_the_execution_error_and_exit_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
+) -> None:
+    result = invoke_run(
+        tmp_path, monkeypatch, document, lambda _: httpx.Response(403), "--format", "markdown"
+    )
+
+    assert result.exit_code == 3
+    assert result.stdout.startswith("## promptcanon 评测报告")
+    assert "通过 0 · 失败 0 · 错误 1" in result.stdout
+    assert "| candidate | order-summary | ERROR |" in result.stdout
+    assert "HTTP 403" in result.stdout and "门禁退出码 `3`" in result.stdout
+
+
 def test_run_times_out_without_applying_a_negative_expectation_to_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
 ) -> None:
