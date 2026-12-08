@@ -48,6 +48,8 @@ jobs:
       - name: Evaluate with the downloaded composite action
         id: gate
         uses: emmy470/promptcanon@80880fdfabc1676dc1730826aeb06a79a739fe9a
+        env:
+          BASH_ENV: ${{ github.workspace }}/.github/d12-summary-audit.sh
         with:
           config: ${{ runner.temp }}/d12-fixtures/gate.yaml
           endpoints: '["local-demo"]'
@@ -75,6 +77,8 @@ jobs:
             assert.equal(process.env.EXIT_CODE, code);
             assert.equal(process.env.ACTION_OUTCOME, outcome);
             const markdown = fs.readFileSync(process.env.REPORT_PATH, 'utf8');
+            const summary = fs.readFileSync(`${process.env.RUNNER_TEMP}/d12-fixtures/action-summary.md`, 'utf8');
+            assert.equal(summary, markdown);
             assert.ok(markdown.includes(`门禁退出码 \`${code}\``));
             assert.ok(markdown.includes(counts) && markdown.includes(detail));
             assert.ok(!markdown.includes('SYNTHETIC-D12-RAW-REPLY'));
@@ -88,4 +92,4 @@ jobs:
             );
             assert.equal(reports.length, 1);
             assert.equal(reports[0].body, marker + markdown);
-            core.notice(`Verified ${scenario}, exit ${code}, ${outcome}, comment ${reports[0].id}.`);
+            core.notice(`Verified ${scenario}, exit ${code}, summary matches report and comment ${reports[0].id}.`);
