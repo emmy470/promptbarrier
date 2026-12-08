@@ -1,6 +1,6 @@
 """Evaluate model completions against the assertions in a gate configuration."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -69,14 +69,24 @@ def select_scope(
     config: GateConfig,
     *,
     endpoint_name: str | None = None,
+    endpoint_names: Collection[str] | None = None,
     tag: str | None = None,
 ) -> tuple[list[Endpoint], list[Case]]:
     """Resolve the endpoints and cases whose results belong to the run."""
-    endpoints = config.endpoints
     if endpoint_name is not None:
-        endpoints = [endpoint for endpoint in endpoints if endpoint.name == endpoint_name]
-        if not endpoints:
-            raise ConfigError(f"未配置端点 {endpoint_name!r}")
+        if endpoint_names is not None:
+            raise ConfigError("请只使用 endpoint_name 或 endpoint_names 指定端点")
+        endpoint_names = (endpoint_name,)
+    endpoints = config.endpoints
+    if endpoint_names is not None:
+        names = set(endpoint_names)
+        if not names:
+            raise ConfigError("至少选择一个端点")
+        endpoints = [endpoint for endpoint in endpoints if endpoint.name in names]
+        missing = names - {endpoint.name for endpoint in endpoints}
+        if missing:
+            requested = ", ".join(map(repr, sorted(missing)))
+            raise ConfigError(f"未配置端点 {requested}")
     cases = config.cases if tag is None else [case for case in config.cases if tag in case.tags]
     if not cases:
         raise ConfigError(f"标签 {tag!r} 未匹配任何用例")
@@ -88,10 +98,13 @@ async def evaluate(
     config: GateConfig,
     *,
     endpoint_name: str | None = None,
+    endpoint_names: Collection[str] | None = None,
     tag: str | None = None,
 ) -> list[CaseResult]:
     """Run the selected cases and resolve any judge against the full endpoint list."""
-    selected_endpoints, selected_cases = select_scope(config, endpoint_name=endpoint_name, tag=tag)
+    selected_endpoints, selected_cases = select_scope(
+        config, endpoint_name=endpoint_name, endpoint_names=endpoint_names, tag=tag
+    )
     endpoints = {endpoint.name: endpoint for endpoint in config.endpoints}
     cases = {case.id: case for case in selected_cases}
 

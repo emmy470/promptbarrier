@@ -13,6 +13,7 @@
 - 为 `run` 接入基线差异与质量、费用、延迟门禁。添加离线 `compare` 命令。
 - 添加 `baseline update`，支持全量评测、原子更新基线和记录 `--reason`。
 - 添加 Rich 终端和 Markdown 报告，并对齐 JSON 与 JUnit 的逐用例统计和门禁结论。
+- 添加 GitHub Action，复用同一次评测的 Markdown 报告写入 Job Summary 并更新 PR 评论。
 
 ## 作者与致谢
 
