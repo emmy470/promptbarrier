@@ -1,6 +1,6 @@
 # GitHub Action
 
-用 `promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml` 和基线文件提交到仓库。以下工作流使用 `main` 上的开发版。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md)
+用 `promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml` 和基线文件提交到仓库。以下工作流固定使用 `v0.1.0`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md)
 
 ```yaml
 name: Prompt regression
@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - id: gate
-        uses: emmy470/promptcanon@main
+        uses: emmy470/promptcanon@v0.1.0
         with:
           config: gate.yaml
           comment: "true"
