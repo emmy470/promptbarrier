@@ -1,0 +1,209 @@
+"""Typed declarations for version 1 of the gate configuration."""
+
+import re
+from collections.abc import Iterable, Iterator
+from typing import Annotated, Literal, Self
+
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from jsonschema.protocols import Validator
+from jsonschema.validators import validator_for
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    NonNegativeFloat,
+    PositiveFloat,
+    PositiveInt,
+    StringConstraints,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import InitErrorDetails
+
+NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
+UnitFraction = Annotated[float, Field(ge=0, le=1)]
+JsonSchema = dict[str, JsonValue] | bool
+
+
+class _ConfigModel(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+
+class Defaults(_ConfigModel):
+    timeout_s: PositiveFloat = 30.0
+    temperature: Annotated[float, Field(ge=0, le=2)] = 0.0
+    max_tokens: PositiveInt = 1024
+    concurrency: PositiveInt = 8
+
+
+class Endpoint(_ConfigModel):
+    name: NonBlank
+    provider: Literal["openai-compatible"]
+    base_url: AnyHttpUrl
+    model: NonBlank
+    api_key_env: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z_][a-zA-Z0-9_]*$")] | None = (
+        None
+    )
+    price_per_1k_input: NonNegativeFloat | None = None
+    price_per_1k_output: NonNegativeFloat | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def check_base_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
+        if any(
+            part is not None
+            for part in (value.username, value.password, value.query, value.fragment)
+        ):
+            raise ValueError("端点地址须为不含凭据、查询参数和片段的 API 基础地址")
+        return value
+
+    @field_validator("api_key_env", mode="before")
+    @classmethod
+    def normalize_empty_env(cls, value: object) -> object:
+        return None if value == "" else value
+
+
+class Message(_ConfigModel):
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
+class CaseInput(_ConfigModel):
+    messages: Annotated[list[Message], Field(min_length=1)]
+
+
+class TextAssertion(_ConfigModel):
+    type: Literal["exact", "contains", "not_contains", "regex"]
+    value: str
+
+    @field_validator("value")
+    @classmethod
+    def check_regex(cls, value: str, info: ValidationInfo) -> str:
+        if info.data.get("type") == "regex":
+            try:
+                re.compile(value)
+            except (re.error, OverflowError, RecursionError) as exc:
+                raise ValueError("无效的 Python 正则表达式") from exc
+        return value
+
+
+class JsonSchemaAssertion(_ConfigModel):
+    type: Literal["json_schema"]
+    json_schema: JsonSchema
+
+    @field_validator("json_schema", mode="before")
+    @classmethod
+    def require_schema_type(cls, value: object) -> object:
+        if not isinstance(value, (dict, bool)):
+            raise ValueError("JSON Schema 须为对象或布尔值")
+        return value
+
+    @field_validator("json_schema")
+    @classmethod
+    def check_json_schema(cls, value: JsonSchema) -> JsonSchema:
+        if isinstance(value, bool):
+            return value
+
+        validator: type[Validator] = Draft202012Validator
+        if "$schema" in value:
+            dialect = value["$schema"]
+            if isinstance(dialect, str):
+                validator = validator_for(value, default=Draft202012Validator)
+            if not isinstance(dialect, str) or (
+                validator is Draft202012Validator
+                and dialect.rstrip("#") != Draft202012Validator.META_SCHEMA["$id"]
+            ):
+                issue = _issue_at(("$schema",), "请声明受支持的 JSON Schema 草案 URI")
+                raise ValidationError.from_exception_data(cls.__name__, [issue])
+
+        try:
+            validator.check_schema(value)
+        except SchemaError as exc:
+            issue = _issue_at(tuple(exc.path), "无效的 JSON Schema 定义")
+            raise ValidationError.from_exception_data(cls.__name__, [issue]) from exc
+        return value
+
+
+class JudgeAssertion(_ConfigModel):
+    type: Literal["llm_judge"]
+    endpoint: NonBlank
+    rubric: NonBlank
+    min_score: UnitFraction
+
+
+Assertion = Annotated[
+    TextAssertion | JsonSchemaAssertion | JudgeAssertion, Field(discriminator="type")
+]
+
+
+class Case(_ConfigModel):
+    id: NonBlank
+    description: str | None = None
+    tags: list[NonBlank] = Field(default_factory=list)
+    weight: PositiveInt = 1
+    input: CaseInput
+    assertion: Assertion = Field(alias="assert")
+    expect: Literal["pass", "fail"] = "pass"
+
+
+class Thresholds(_ConfigModel):
+    min_pass_rate: UnitFraction | None = None
+    max_case_cost_usd: NonNegativeFloat | None = None
+    max_total_cost_increase_pct: NonNegativeFloat | None = None
+    max_p95_latency_ms: PositiveFloat | None = None
+    fail_on_critical_tag: bool = False
+
+
+class GateConfig(_ConfigModel):
+    version: Annotated[int, Field(ge=1, le=1)]
+    defaults: Defaults = Field(default_factory=Defaults)
+    endpoints: Annotated[list[Endpoint], Field(min_length=1)]
+    cases: Annotated[list[Case], Field(min_length=1)]
+    thresholds: Thresholds = Field(default_factory=Thresholds)
+    baseline: NonBlank | None = None
+
+    @model_validator(mode="after")
+    def check_references(self) -> Self:
+        issues = [
+            _issue_at(("endpoints", index, "name"), "端点名称重复")
+            for index in _duplicate_indexes(endpoint.name for endpoint in self.endpoints)
+        ]
+        issues.extend(
+            _issue_at(("cases", index, "id"), "用例 ID 重复")
+            for index in _duplicate_indexes(case.id for case in self.cases)
+        )
+
+        endpoint_names = {endpoint.name for endpoint in self.endpoints}
+        for index, case in enumerate(self.cases):
+            if (
+                isinstance(case.assertion, JudgeAssertion)
+                and case.assertion.endpoint not in endpoint_names
+            ):
+                issues.append(
+                    _issue_at(
+                        ("cases", index, "assert", "endpoint"),
+                        "评审端点未在 endpoints 中声明",
+                    )
+                )
+        if issues:
+            raise ValidationError.from_exception_data(type(self).__name__, issues)
+        return self
+
+
+def _issue_at(location: tuple[str | int, ...], message: str) -> InitErrorDetails:
+    return InitErrorDetails(
+        type="value_error", loc=location, input=None, ctx={"error": ValueError(message)}
+    )
+
+
+def _duplicate_indexes(values: Iterable[str]) -> Iterator[int]:
+    seen: set[str] = set()
+    for index, value in enumerate(values):
+        if value in seen:
+            yield index
+        seen.add(value)
