@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## 未发布
+## v0.1.0 · 2026-12-08
+
+首次 GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序。解压即可运行。各平台归档可用 `SHA256SUMS.txt` 校验。[下载与使用](https://github.com/emmy470/promptcanon/blob/v0.1.0/docs/binaries.md)
 
 - 初始化 Python 包、`promptcanon` 与 `python -m promptcanon` 入口，提供帮助和版本查询。
 - 添加依赖锁文件、测试及 GitHub Actions 构建与安装检查。
@@ -14,6 +16,7 @@
 - 添加 `baseline update`，支持全量评测、原子更新基线和记录 `--reason`。
 - 添加 Rich 终端和 Markdown 报告，并对齐 JSON 与 JUnit 的逐用例统计和门禁结论。
 - 添加 GitHub Action，复用同一次评测的 Markdown 报告写入 Job Summary 并更新 PR 评论。
+- 在四个原生 runner 上构建并测试单文件程序，发布归档与 SHA-256 校验清单。
 
 ## 作者与致谢
 

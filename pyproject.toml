@@ -39,6 +39,12 @@ promptcanon = "promptcanon.cli:main"
 Repository = "https://github.com/emmy470/promptcanon"
 Issues = "https://github.com/emmy470/promptcanon/issues"
 
+[dependency-groups]
+release = ["pyinstaller==6.22.3"]
+
+[tool.uv.dependency-groups]
+release = {requires-python = "==3.11.*"}
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/promptcanon"]
 

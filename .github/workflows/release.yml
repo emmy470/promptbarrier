@@ -1,0 +1,108 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested executables to GitHub Releases from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: macos-arm64
+            runner: macos-15
+          - target: macos-x64
+            runner: macos-15-intel
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+
+      - name: Build and test executable
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: uv run --locked --no-dev --group release python scripts/build_executable.py --target "$TARGET"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: executable-${{ matrix.target }}
+          path: dist/promptcanon-*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: executable-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish executables and checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          tag="v${version}"
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v tag="$tag" '$1=="##" { if (found) exit; found=($2==tag); next } found' CHANGELOG.md > "$notes"
+          test -s "$notes"
+          cd dist
+          assets=(
+            "promptcanon-${version}-windows-x64.zip"
+            "promptcanon-${version}-linux-x64.tar.gz"
+            "promptcanon-${version}-macos-arm64.tar.gz"
+            "promptcanon-${version}-macos-x64.tar.gz"
+          )
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          if ! tag_sha=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
+            tag_sha=$(gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --jq .object.sha)
+          fi
+          test "$tag_sha" = "$GITHUB_SHA"
+          if existing=$(gh release view "$tag" --json isDraft,targetCommitish); then
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' <<< "$existing"
+            gh release upload "$tag" "${assets[@]}" SHA256SUMS.txt --clobber
+            gh release edit "$tag" --draft=false --latest
+          else
+            gh release create "$tag" "${assets[@]}" SHA256SUMS.txt \
+              --verify-tag --target "$GITHUB_SHA" --title "promptcanon $tag" --notes-file "$notes" --latest
+          fi

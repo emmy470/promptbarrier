@@ -14,6 +14,12 @@ v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟
 
 ## 安装
 
+### 下载独立程序
+
+从 GitHub Releases 下载对应平台的归档。解压后在终端执行 `promptcanon`，运行环境已打包在可执行文件中。[下载 v0.1.0](https://github.com/emmy470/promptcanon/releases/tag/v0.1.0) · [平台与校验方法](docs/binaries.md)
+
+### 从源码安装
+
 准备 Python 3.11 和 uv，从源码安装开发版。[uv 安装文档](https://docs.astral.sh/uv/)
 
 ```shell
@@ -83,7 +89,7 @@ print(len(config.endpoints), len(config.cases))  # 1 2
 
 ## CI 集成
 
-在工作流中使用 `emmy470/promptcanon@main`，将 `gate.yaml` 的评测报告写入 Job Summary 和同仓 PR 的评论。报告展示失败用例、端点基线差值、费用与延迟，检查结果由门禁退出码决定。[接入示例与权限](docs/github-action.md)
+在工作流中使用 `emmy470/promptcanon@v0.1.0`，将 `gate.yaml` 的评测报告写入 Job Summary 和同仓 PR 的评论。报告展示失败用例、端点基线差值、费用与延迟，检查结果由门禁退出码决定。[接入示例与权限](docs/github-action.md)
 
 本仓库的 CI 在 Python 3.11 上执行 lint、格式检查、类型检查、测试覆盖率和 wheel 安装冒烟。[CI 配置](.github/workflows/ci.yml)
 
@@ -116,7 +122,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] 基线更新命令与原因记录
 - [x] Rich 终端、Markdown、JSON 和 JUnit 报告
 - [x] GitHub Action 与 PR 摘要
-- [ ] 可运行样例、发布文档和 v0.1 首发
+- [x] GitHub Release 与多平台独立程序
+- [ ] 可运行样例和发布文档
 
 ## 许可与贡献
 

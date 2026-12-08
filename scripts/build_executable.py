@@ -1,0 +1,174 @@
+"""Build and smoke-test the standalone executable for this runner."""
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import tomllib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import distributions
+from pathlib import Path
+from threading import Thread
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", required=True, help="Runner platform and architecture")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
+    args = parser.parse_args()
+
+    operating_system = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}
+    architectures = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}
+    system = operating_system.get(platform.system())
+    architecture = architectures.get(platform.machine().lower())
+    target = f"{system}-{architecture}"
+    if args.target != target or system is None or architecture is None:
+        parser.error(f"runner platform {target} does not match {args.target}")
+
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    output_dir = args.output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="build-", dir=output_dir) as directory:
+        build = Path(directory)
+        payload = build / "payload"
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "PyInstaller",
+                "--name=promptcanon",
+                "--onefile",
+                "--copy-metadata=promptcanon",
+                "--collect-data=jsonschema_specifications",
+                "--python-option=X utf8",
+                "--distpath",
+                str(payload),
+                "--workpath",
+                str(build / "work"),
+                "--specpath",
+                str(build),
+                str(ROOT / "src/promptcanon/__main__.py"),
+            ],
+            cwd=ROOT,
+            env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(build / "cache")},
+            check=True,
+        )
+        binary = payload / ("promptcanon.exe" if system == "windows" else "promptcanon")
+        scratch = build / "smoke"
+        scratch.mkdir()
+        smoke_test(binary, version, scratch)
+        shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
+        copy_dependency_licenses(payload / "licenses")
+        asset = shutil.make_archive(
+            str(output_dir / f"promptcanon-{version}-{target}"),
+            "zip" if system == "windows" else "gztar",
+            root_dir=payload,
+        )
+        print(f"Built and verified {asset}", flush=True)
+
+
+def copy_dependency_licenses(directory: Path) -> None:
+    directory.mkdir()
+    python_licenses = [
+        Path(sys.base_prefix) / "LICENSE.txt",
+        Path(sysconfig.get_path("stdlib")) / "LICENSE.txt",
+    ]
+    python_license = next((path for path in python_licenses if path.is_file()), None)
+    if python_license is None:
+        raise RuntimeError("The Python distribution is missing its license file")
+    shutil.copyfile(python_license, directory / "Python.txt")
+
+    for distribution in distributions():
+        name = distribution.metadata["Name"]
+        if name == "promptcanon":
+            continue
+        for entry in distribution.files or ():
+            if entry.parts[0].endswith(".dist-info") and entry.name.upper().startswith(
+                ("LICENSE", "COPYING", "NOTICE")
+            ):
+                target = directory.joinpath(name, *entry.parts[1:])
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(distribution.locate_file(entry), target)
+
+
+def smoke_test(binary: Path, version: str, scratch: Path) -> None:
+    blocking = False
+
+    class ModelEndpoint(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            if self.path != "/v1/chat/completions":
+                self.send_error(404)
+                return
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            reply = "7 天"
+            if request["messages"][0]["role"] == "system":
+                reply = "synthetic failure" if blocking else '{"order_id":"DEMO","total":199.5}'
+            body = json.dumps({"choices": [{"message": {"content": reply}}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    env = {**os.environ, "NO_PROXY": "127.0.0.1", "NO_COLOR": "1"}
+
+    def run(*args: str, code: int = 0) -> str:
+        executed = subprocess.run(
+            [binary, *args],
+            cwd=scratch,
+            env=env,
+            encoding="utf-8",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=45,
+        )
+        if executed.returncode != code:
+            raise RuntimeError(
+                f"{args} returned {executed.returncode}, expected {code}\n{executed.stdout}"
+            )
+        return executed.stdout
+
+    if run("--version").strip() != f"promptcanon {version}":
+        raise RuntimeError("Executable version does not match pyproject.toml")
+    if "baseline" not in run("--help"):
+        raise RuntimeError("Executable help is missing the baseline command")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), ModelEndpoint) as endpoint:
+        config = yaml.safe_load((ROOT / "examples/gate.yaml").read_text(encoding="utf-8"))
+        config["endpoints"][0]["base_url"] = f"http://127.0.0.1:{endpoint.server_port}/v1"
+        (scratch / "gate.yaml").write_text(
+            yaml.safe_dump(config, allow_unicode=True), encoding="utf-8"
+        )
+        server = Thread(target=endpoint.serve_forever, daemon=True)
+        server.start()
+        try:
+            run("baseline", "update", "--reason", "独立程序发版验收")
+            report = json.loads(run("run", "--format", "json"))
+            if report["summary"] != {"pass": 2, "fail": 0, "error": 0}:
+                raise RuntimeError("Standalone run did not pass both synthetic cases")
+            blocking = True
+            report_text = run("run", "--format", "markdown", code=1)
+            if "通过 1 · 失败 1 · 错误 0" not in report_text or "门禁退出码 `1`" not in report_text:
+                raise RuntimeError("Unexpected Markdown gate report")
+        finally:
+            endpoint.shutdown()
+            server.join()
+
+
+if __name__ == "__main__":
+    main()
