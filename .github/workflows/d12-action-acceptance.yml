@@ -1,0 +1,91 @@
+name: D12 Action acceptance
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: d12-action-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify-gate:
+    if: github.head_ref == 'test/d12-action' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+          enable-cache: "false"
+
+      - name: Start loopback model and save baseline
+        shell: bash
+        env:
+          FIXTURES: ${{ runner.temp }}/d12-fixtures
+        run: |
+          mkdir "$FIXTURES"
+          echo baseline > "$FIXTURES/mode"
+          python .github/d12-action-fixtures.py serve "$FIXTURES" > "$FIXTURES/server.log" 2>&1 &
+          for ((attempt=0; attempt<50; attempt++)); do
+            if [ -s "$FIXTURES/port" ]; then break; fi
+            sleep 0.1
+          done
+          test -s "$FIXTURES/port"
+          uv run --isolated --locked --no-dev python .github/d12-action-fixtures.py prepare "$FIXTURES"
+          uv run --isolated --locked --no-dev promptcanon baseline update \
+            --config "$FIXTURES/gate.yaml" --reason 'D12 synthetic baseline'
+          cp .github/d12-action-mode.txt "$FIXTURES/mode"
+
+      - name: Evaluate with the downloaded composite action
+        id: gate
+        uses: emmy470/promptcanon@80880fdfabc1676dc1730826aeb06a79a739fe9a
+        with:
+          config: ${{ runner.temp }}/d12-fixtures/gate.yaml
+          endpoints: '["local-demo"]'
+          comment: "true"
+          require_baseline: "true"
+
+      - name: Verify report, action result and PR comment
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v8
+        env:
+          REPORT_PATH: ${{ steps.gate.outputs.report-path }}
+          EXIT_CODE: ${{ steps.gate.outputs.exit-code }}
+          ACTION_OUTCOME: ${{ steps.gate.outcome }}
+        with:
+          script: |
+            const assert = require('node:assert/strict');
+            const fs = require('node:fs');
+            const scenario = fs.readFileSync('.github/d12-action-mode.txt', 'utf8').trim();
+            const expectations = {
+              pass: ['0', 'success', '通过 2 · 失败 0 · 错误 0', '基线 100.00%'],
+              block: ['1', 'failure', '通过 1 · 失败 1 · 错误 0', '+40%'],
+              error: ['3', 'failure', '通过 0 · 失败 0 · 错误 2', 'HTTP 403'],
+            };
+            const [code, outcome, counts, detail] = expectations[scenario];
+            assert.equal(process.env.EXIT_CODE, code);
+            assert.equal(process.env.ACTION_OUTCOME, outcome);
+            const markdown = fs.readFileSync(process.env.REPORT_PATH, 'utf8');
+            assert.ok(markdown.includes(`门禁退出码 \`${code}\``));
+            assert.ok(markdown.includes(counts) && markdown.includes(detail));
+            assert.ok(!markdown.includes('SYNTHETIC-D12-RAW-REPLY'));
+
+            const marker = '<!-- promptcanon-report -->\n';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number: context.payload.pull_request.number, per_page: 100,
+            });
+            const reports = comments.filter(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker)
+            );
+            assert.equal(reports.length, 1);
+            assert.equal(reports[0].body, marker + markdown);
+            core.notice(`Verified ${scenario}, exit ${code}, ${outcome}, comment ${reports[0].id}.`);
