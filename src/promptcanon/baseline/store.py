@@ -92,6 +92,8 @@ def load_baseline(path: str | Path = "gate.baseline.json") -> Baseline | None:
         return None
     except UnicodeError:
         raise BaselineError(f"基线文件 {source} 须使用 UTF-8 编码") from None
+    except ValueError:
+        raise BaselineError(f"基线文件路径 {str(source)!r} 无效") from None
     except OSError as exc:
         raise BaselineError(
             f"无法读取基线文件 {source}（{exc.strerror or type(exc).__name__}）"

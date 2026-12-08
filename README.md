@@ -6,7 +6,7 @@
 
 **给提示词和智能体写回归测试。**
 
-v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版可通过 `run` 并发评测 OpenAI 兼容端点，支持文本、JSON Schema 和可选的模型评审断言。
+v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版可通过 `run` 并发评测 OpenAI 兼容端点，支持文本、JSON Schema 和可选的模型评审断言，并按端点比较基线与检查阈值。
 
 [![CI](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml?query=branch%3Amain)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
@@ -35,6 +35,8 @@ uv run --locked promptcanon --version
 uv run --locked promptcanon run --config examples/gate.yaml
 ```
 
+`run` 返回 `0` 表示门禁通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。通过率、费用和延迟门槛由 `gate.yaml` 声明。[门禁规则](docs/gate-config.md#门槛)
+
 ## 适用场景
 
 - 改动 Prompt 后，检查输出的文本或 JSON 结构是否仍满足约定。
@@ -48,7 +50,8 @@ uv run --locked promptcanon run --config examples/gate.yaml
 | `promptcanon --help` | 查看 CLI 帮助 |
 | `promptcanon --version` | 查看已安装版本 |
 | `python -m promptcanon --help` | 在已安装的 Python 环境中查看帮助 |
-| `promptcanon run --config FILE` | 执行用例并按端点输出结果，支持 `--endpoint`、`--tag`、`--concurrency`、`--format` |
+| `promptcanon run --config FILE` | 执行用例、对比基线和检查门禁，支持 `--endpoint`、`--tag`、`--concurrency`、`--format` |
+| `promptcanon compare --base FILE --head FILE` | 离线对比两份基线，输出端点和用例差异 JSON |
 
 ## 配置契约
 
@@ -81,7 +84,7 @@ uv run --locked --extra dev pytest --cov=promptcanon
 
 **查看帮助需要模型密钥吗？** 帮助、版本与自测命令均在本机运行。
 
-**评测费用如何计算？** 计划按配置中的输入与输出 token 单价估算，报告以美元显示。
+**评测费用如何计算？** 按被测端点的输入与输出 token 单价估算，报告以美元显示。费用数据缺失时，已配置的费用门禁会给出告警。[计费与基线](docs/gate-config.md#基线文件)
 
 ## 路线图
 
@@ -92,7 +95,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] `exact`、`contains`、`not_contains` 和 `regex` 文本断言
 - [x] JSON Schema 断言、可选模型评审和 `run` 命令
 - [x] 基线指纹、读取和原子写入
-- [ ] 基线对比、质量与成本门禁、报告和 GitHub Action
+- [x] 基线对比与质量、成本、延迟门禁
+- [ ] 基线更新命令、报告和 GitHub Action
 - [ ] 可运行样例、发布文档和 v0.1 首发
 
 ## 许可与贡献
