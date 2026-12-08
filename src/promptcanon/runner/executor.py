@@ -1,6 +1,7 @@
 """Execute configured cases across endpoints with bounded HTTP concurrency."""
 
 from asyncio import Semaphore, TaskGroup, sleep, timeout
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -10,7 +11,7 @@ from typing import Literal
 import httpx
 
 from promptcanon.config import ConfigError
-from promptcanon.models import Case, Defaults, Endpoint, GateConfig
+from promptcanon.models import CaseInput, Defaults, Endpoint, GateConfig
 from promptcanon.runner.providers import (
     Completion,
     ProviderHTTPError,
@@ -23,6 +24,13 @@ from promptcanon.runner.providers import (
 _MAX_ATTEMPTS = 3
 _INITIAL_BACKOFF_S = 0.5
 _MAX_RETRY_DELAY_S = 30.0
+
+
+@dataclass(frozen=True, slots=True)
+class CompletionRequest:
+    endpoint: Endpoint
+    case_id: str
+    input: CaseInput
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,23 +56,34 @@ class ExecutionResult:
 
 async def execute(client: httpx.AsyncClient, config: GateConfig) -> list[ExecutionResult]:
     """Run every endpoint/case pair and return results in configuration order."""
-    semaphore = Semaphore(config.defaults.concurrency)
+    requests = (
+        CompletionRequest(endpoint, case.id, case.input)
+        for endpoint in config.endpoints
+        for case in config.cases
+    )
+    return await execute_requests(client, config.defaults, requests)
+
+
+async def execute_requests(
+    client: httpx.AsyncClient, defaults: Defaults, requests: Iterable[CompletionRequest]
+) -> list[ExecutionResult]:
+    """Run the given requests with a shared concurrency limit and stable result order."""
+    semaphore = Semaphore(defaults.concurrency)
     async with TaskGroup() as group:
         tasks = [
-            group.create_task(_execute_case(client, endpoint, case, config.defaults, semaphore))
-            for endpoint in config.endpoints
-            for case in config.cases
+            group.create_task(_execute_request(client, request, defaults, semaphore))
+            for request in requests
         ]
     return [task.result() for task in tasks]
 
 
-async def _execute_case(
+async def _execute_request(
     client: httpx.AsyncClient,
-    endpoint: Endpoint,
-    case: Case,
+    request: CompletionRequest,
     defaults: Defaults,
     semaphore: Semaphore,
 ) -> ExecutionResult:
+    endpoint = request.endpoint
     elapsed_s = 0.0
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         completion: Completion | None = None
@@ -74,7 +93,7 @@ async def _execute_case(
             started_at = perf_counter()
             try:
                 async with timeout(defaults.timeout_s):
-                    completion = await request_completion(client, endpoint, case.input, defaults)
+                    completion = await request_completion(client, endpoint, request.input, defaults)
             except (TimeoutError, ProviderTimeoutError):
                 error = ExecutionError("timeout", f"端点 {endpoint.name} 请求超时")
             except ProviderTransportError as exc:
@@ -97,7 +116,7 @@ async def _execute_case(
         await sleep(delay_s)
 
     return ExecutionResult(
-        case_id=case.id,
+        case_id=request.case_id,
         endpoint_name=endpoint.name,
         attempts=attempt,
         latency_ms=elapsed_s * 1000,

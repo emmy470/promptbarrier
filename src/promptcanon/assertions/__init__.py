@@ -13,6 +13,7 @@ from promptcanon.models import TextAssertion, TextAssertionType
 class AssertionResult:
     passed: bool
     reason: str | None = None
+    score: float | None = None
 
 
 _TEXT_ASSERTIONS: dict[TextAssertionType, tuple[Callable[[str, str], bool], str]] = {

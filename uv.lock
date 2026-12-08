@@ -507,6 +507,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "referencing" },
     { name = "typer" },
 ]
 
@@ -531,6 +532,7 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=1,<2" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5,<8" },
     { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "referencing", specifier = ">=0.28.4,<1" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.11,<1" },
     { name = "typer", specifier = ">=0.16,<1" },
     { name = "types-jsonschema", marker = "extra == 'dev'", specifier = ">=4,<5" },
