@@ -37,6 +37,14 @@ uv run --locked promptcanon run --config examples/gate.yaml
 
 `run` 返回 `0` 表示门禁通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。通过率、费用和延迟门槛由 `gate.yaml` 声明。[门禁规则](docs/gate-config.md#门槛)
 
+确认评测变化后，重新评测全量用例并记录更新原因。[更新基线](docs/gate-config.md#更新基线)
+
+```shell
+uv run --locked promptcanon baseline update --config examples/gate.yaml --reason "初始化演示基线"
+```
+
+两条合成用例均通过时，命令会显示基线文件路径和 `评测 2 项 | 通过 2 | 失败 0`。
+
 ## 适用场景
 
 - 改动 Prompt 后，检查输出的文本或 JSON 结构是否仍满足约定。
@@ -51,6 +59,7 @@ uv run --locked promptcanon run --config examples/gate.yaml
 | `promptcanon --version` | 查看已安装版本 |
 | `python -m promptcanon --help` | 在已安装的 Python 环境中查看帮助 |
 | `promptcanon run --config FILE` | 执行用例、对比基线和检查门禁，支持 `--endpoint`、`--tag`、`--concurrency`、`--format` |
+| `promptcanon baseline update --config FILE --reason TEXT` | 完整评测并写入基线，两个参数均可省略 |
 | `promptcanon compare --base FILE --head FILE` | 离线对比两份基线，输出端点和用例差异 JSON |
 
 ## 配置契约
@@ -96,7 +105,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] JSON Schema 断言、可选模型评审和 `run` 命令
 - [x] 基线指纹、读取和原子写入
 - [x] 基线对比与质量、成本、延迟门禁
-- [ ] 基线更新命令、报告和 GitHub Action
+- [x] 基线更新命令与原因记录
+- [ ] 报告和 GitHub Action
 - [ ] 可运行样例、发布文档和 v0.1 首发
 
 ## 许可与贡献

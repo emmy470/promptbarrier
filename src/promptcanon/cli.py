@@ -7,17 +7,19 @@ import typer
 from httpx import AsyncClient
 
 from promptcanon.baseline.diff import compare_baselines, evaluate_gate
-from promptcanon.baseline.store import load_baseline
+from promptcanon.baseline.store import baseline_path, build_baseline, load_baseline, write_baseline
 from promptcanon.config import ConfigError, load_config
 from promptcanon.models import Baseline, GateConfig
 from promptcanon.report import OutputFormat, render_results
-from promptcanon.runner.evaluation import CaseResult, evaluate
+from promptcanon.runner.evaluation import CaseResult, evaluate, evaluation_error_code
 
 app = typer.Typer(
     help="Prompt 和 Agent 的行为回归测试。",
     no_args_is_help=True,
     add_completion=False,
 )
+baseline_app = typer.Typer(help="管理评测基线。", no_args_is_help=True)
+app.add_typer(baseline_app, name="baseline")
 
 
 @app.callback(invoke_without_command=True)
@@ -46,7 +48,7 @@ def run(
     """运行端点评测，比较基线并检查门禁阈值。"""
     try:
         settings = load_config(config)
-        baseline = load_baseline(config.parent / settings.baseline) if settings.baseline else None
+        baseline = load_baseline(baseline_path(config, settings))
         if concurrency is not None:
             defaults = settings.defaults.model_copy(update={"concurrency": concurrency})
             settings = settings.model_copy(update={"defaults": defaults})
@@ -59,6 +61,35 @@ def run(
     typer.echo(render_results(results, output_format, gate=gate))
     if gate.exit_code:
         raise typer.Exit(gate.exit_code)
+
+
+@baseline_app.command("update")
+def update_baseline(
+    config: Annotated[Path, typer.Option("--config", help="YAML 用例配置文件。")] = Path(
+        "gate.yaml"
+    ),
+    reason: Annotated[str | None, typer.Option("--reason", help="本次更新基线的原因。")] = None,
+) -> None:
+    """完整评测所有端点和用例并写入新基线。"""
+    try:
+        if reason is not None and not reason.strip():
+            raise ConfigError("--reason 须包含非空白文本")
+        settings = load_config(config)
+        target = baseline_path(config, settings)
+        load_baseline(target)
+        results = asyncio.run(_evaluate_run(settings))
+        error_code = evaluation_error_code(results)
+        if error_code is not None:
+            typer.echo(render_results(results, OutputFormat.TEXT), err=True)
+            raise typer.Exit(error_code)
+        write_baseline(target, build_baseline(settings, results, reason=reason))
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from None
+
+    failed = sum(result.status == "fail" for result in results)
+    typer.echo(f"已写入基线 {target}")
+    typer.echo(f"评测 {len(results)} 项 | 通过 {len(results) - failed} | 失败 {failed}")
 
 
 @app.command()
@@ -83,7 +114,7 @@ def _require_baseline(path: Path) -> Baseline:
 
 
 async def _evaluate_run(
-    config: GateConfig, endpoint: str | None, tag: str | None
+    config: GateConfig, endpoint: str | None = None, tag: str | None = None
 ) -> list[CaseResult]:
     async with AsyncClient() as client:
         return await evaluate(client, config, endpoint_name=endpoint, tag=tag)

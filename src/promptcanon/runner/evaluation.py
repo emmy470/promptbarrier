@@ -1,5 +1,6 @@
 """Evaluate model completions against the assertions in a gate configuration."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -54,6 +55,14 @@ class CaseResult:
             return None
         assert self.assertion is not None
         return self.assertion.reason or "用例预期断言失败，实际通过"
+
+
+def evaluation_error_code(results: Iterable[CaseResult]) -> Literal[2, 3] | None:
+    """Distinguish configuration errors from other incomplete evaluations."""
+    kinds = {result.error.kind for result in results if result.error is not None}
+    if "config" in kinds:
+        return 2
+    return 3 if kinds else None
 
 
 def select_scope(

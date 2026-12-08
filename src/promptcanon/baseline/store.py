@@ -26,9 +26,16 @@ from promptcanon.models import (
 )
 from promptcanon.runner.evaluation import CaseResult
 
+_DEFAULT_BASELINE = "gate.baseline.json"
+
 
 class BaselineError(ConfigError):
     """A baseline could not be built, read, or written."""
+
+
+def baseline_path(config_path: Path, config: GateConfig) -> Path:
+    """Locate the baseline relative to its YAML file unless an absolute path is configured."""
+    return config_path.parent / (config.baseline or _DEFAULT_BASELINE)
 
 
 def cases_digest(cases: Iterable[Case]) -> str:
@@ -51,7 +58,11 @@ def output_digest(text: str) -> str:
 
 
 def build_baseline(
-    config: GateConfig, results: Iterable[CaseResult], *, created_at: datetime | None = None
+    config: GateConfig,
+    results: Iterable[CaseResult],
+    *,
+    created_at: datetime | None = None,
+    reason: str | None = None,
 ) -> Baseline:
     """Build a snapshot from one evaluated result per configured endpoint and case."""
     evaluated: dict[tuple[str, str], CaseResult] = {}
@@ -80,10 +91,11 @@ def build_baseline(
             endpoint.name: _build_endpoint(endpoint, cases, evaluated)
             for endpoint in sorted(config.endpoints, key=lambda endpoint: endpoint.name)
         },
+        reason=reason,
     )
 
 
-def load_baseline(path: str | Path = "gate.baseline.json") -> Baseline | None:
+def load_baseline(path: str | Path = _DEFAULT_BASELINE) -> Baseline | None:
     """Return the validated UTF-8 baseline, or None when the file is absent."""
     source = Path(path)
     try:
@@ -110,9 +122,11 @@ def write_baseline(path: str | Path, baseline: Baseline) -> None:
     """Validate and replace a baseline using a flushed temporary file beside it."""
     target = Path(path)
     validated = _validate_baseline(baseline.model_dump(warnings=False), target)
-    payload = validated.model_dump_json(indent=2) + "\n"
+    excluded = {"reason"} if validated.reason is None else None
+    payload = validated.model_dump_json(indent=2, exclude=excluded) + "\n"
     temporary_path: Path | None = None
     try:
+        target.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(
             mode="w",
             encoding="utf-8",

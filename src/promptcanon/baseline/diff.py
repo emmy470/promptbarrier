@@ -15,7 +15,7 @@ from promptcanon.models import (
     GateConfig,
     Thresholds,
 )
-from promptcanon.runner.evaluation import CaseResult, select_scope
+from promptcanon.runner.evaluation import CaseResult, evaluation_error_code, select_scope
 
 Change = Literal["added", "removed", "changed", "unchanged"]
 
@@ -98,10 +98,9 @@ def evaluate_gate(
 ) -> GateResult:
     """Apply the gate to a run, using absolute limits even without a baseline."""
     endpoints, selected_cases = select_scope(config, endpoint_name=endpoint_name, tag=tag)
-    if any(result.error is not None and result.error.kind == "config" for result in results):
-        return GateResult(exit_code=2)
-    if any(result.status == "error" for result in results):
-        return GateResult(exit_code=3)
+    error_code = evaluation_error_code(results)
+    if error_code is not None:
+        return GateResult(exit_code=error_code)
 
     cases = {case.id: case for case in selected_cases}
     all_case_ids = {case.id for case in config.cases}
