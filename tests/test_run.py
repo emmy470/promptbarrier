@@ -13,7 +13,10 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from promptcanon import cli
-from promptcanon.runner import executor
+from promptcanon.assertions import AssertionResult
+from promptcanon.baseline.store import build_baseline, write_baseline
+from promptcanon.models import GateConfig
+from promptcanon.runner import evaluation, executor, providers
 
 
 def endpoint(name: str) -> dict[str, str]:
@@ -85,6 +88,22 @@ def invoke_run(
 
 def reject_request(request: httpx.Request) -> httpx.Response:
     pytest.fail("configuration error should be reported before this request")
+
+
+def record_baseline(document: dict[str, Any], path: Path, *, tokens: int, reply: str) -> None:
+    settings = GateConfig.model_validate(document)
+    results = [
+        evaluation.CaseResult(
+            executor.ExecutionResult(
+                case.id, endpoint.name, 1, 20.0, providers.Completion(reply, tokens, 0), None
+            ),
+            case.expect,
+            assertion=AssertionResult(True),
+        )
+        for endpoint in settings.endpoints
+        for case in settings.cases
+    ]
+    write_baseline(path, build_baseline(settings, results))
 
 
 def test_run_identifies_the_case_when_a_prompt_regresses(
@@ -375,3 +394,142 @@ def test_run_keeps_judge_results_paired_across_endpoints_and_honors_concurrency(
         ("other", "fail"),
         ("review", "pass"),
     ]
+
+
+def test_run_applies_a_weighted_rate_without_hiding_failed_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
+) -> None:
+    case = document["cases"][0]
+    case["weight"] = 3
+    document["cases"].append(
+        {
+            **case,
+            "id": "ordinary",
+            "tags": [],
+            "weight": 1,
+            "assert": {"type": "exact", "value": "OK"},
+        }
+    )
+    document["thresholds"] = {"min_pass_rate": 0.75, "fail_on_critical_tag": True}
+    result = invoke_run(
+        tmp_path,
+        monkeypatch,
+        document,
+        lambda _: completion('{"order_id":"DEMO"}'),
+        "--format",
+        "json",
+    )
+
+    assert result.exit_code == 0
+    output = json.loads(result.stdout)
+    assert output["summary"] == {"pass": 1, "fail": 1, "error": 0}
+    assert output["gate"]["exit_code"] == 0 and not output["gate"]["issues"]
+    assert output["gate"]["endpoints"]["candidate"]["pass_rate"] == 0.75
+
+
+def test_run_uses_the_config_directory_baseline_and_fails_on_cost_growth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
+) -> None:
+    document["baseline"] = "snapshots/saved.json"
+    document["endpoints"][0].update({"price_per_1k_input": 1.0, "price_per_1k_output": 0.0})
+    document["thresholds"] = {"max_total_cost_increase_pct": 20}
+    saved = tmp_path / document["baseline"]
+    saved.parent.mkdir()
+    record_baseline(document, saved, tokens=4, reply='{"order_id":"BEFORE"}')
+    original = saved.read_bytes()
+
+    result = invoke_run(
+        tmp_path,
+        monkeypatch,
+        document,
+        lambda _: completion('{"order_id":"AFTER"}'),
+        "--format",
+        "json",
+    )
+
+    assert result.exit_code == 1
+    report = json.loads(result.stdout)
+    assert report["summary"] == {"pass": 1, "fail": 0, "error": 0}
+    gate = report["gate"]
+    assert gate["comparison"]["endpoints"]["candidate"]["total_cost_increase_pct"] == 25
+    assert [issue["rule"] for issue in gate["issues"]] == ["max_total_cost_increase_pct"]
+    assert saved.read_bytes() == original
+    assert all(reply not in result.stdout for reply in ("BEFORE", "AFTER"))
+
+
+@pytest.mark.parametrize(
+    ("filename", "diagnostic"), [("bad.json", "JSON 格式无效"), ("bad\0.json", "路径")]
+)
+def test_run_rejects_an_invalid_baseline_before_calling_the_endpoint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    document: dict[str, Any],
+    filename: str,
+    diagnostic: str,
+) -> None:
+    document["baseline"] = filename
+    (tmp_path / "bad.json").write_text("{", encoding="utf-8")
+    result = invoke_run(tmp_path, monkeypatch, document, reject_request)
+
+    assert result.exit_code == 2
+    assert diagnostic in result.stderr
+    assert not result.stdout
+
+
+def test_run_junit_records_gate_only_failures_and_warnings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
+) -> None:
+    document["baseline"] = "first-run.json"
+    document["endpoints"][0].update({"price_per_1k_input": 1.0, "price_per_1k_output": 0.0})
+    document["thresholds"] = {"max_case_cost_usd": 0.004}
+    result = invoke_run(
+        tmp_path,
+        monkeypatch,
+        document,
+        lambda _: completion('{"order_id":"DEMO"}'),
+        "--format",
+        "junit",
+    )
+
+    assert result.exit_code == 1
+    suite = fromstring(result.stdout)
+    assert (suite.get("tests"), suite.get("failures"), suite.get("errors")) == ("2", "1", "0")
+    case = suite.find("testcase[@classname='promptcanon.gate']")
+    assert case is not None and "max_case_cost_usd" in (case.get("name") or "")
+    assert case.find("failure") is not None
+    assert "WARN baseline_missing" in (suite.findtext("system-out") or "")
+
+
+def test_compare_reads_snapshots_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
+) -> None:
+    monkeypatch.setattr(cli, "AsyncClient", reject_request)
+    before, after = tmp_path / "before.json", tmp_path / "after.json"
+    record_baseline(document, before, tokens=5, reply='{"order_id":"BEFORE"}')
+    record_baseline(document, after, tokens=6, reply='{"order_id":"AFTER"}')
+    result = CliRunner().invoke(cli.app, ["compare", "--base", str(before), "--head", str(after)])
+
+    assert result.exit_code == 0
+    report = json.loads(result.stdout)
+    assert not report["cases_digest_changed"]
+    case = report["endpoints"]["candidate"]["cases"]["order-summary"]
+    assert (case["change"], case["baseline"]["tokens"]["input"], case["output_changed"]) == (
+        "changed",
+        5,
+        True,
+    )
+    assert all(reply not in result.stdout for reply in ("BEFORE", "AFTER"))
+
+
+@pytest.mark.parametrize(("exists", "diagnostic"), [(False, "不存在"), (True, "JSON 格式无效")])
+def test_compare_rejects_a_missing_or_invalid_snapshot(
+    tmp_path: Path, document: dict[str, Any], exists: bool, diagnostic: str
+) -> None:
+    before, after = tmp_path / "before.json", tmp_path / "after.json"
+    record_baseline(document, before, tokens=5, reply="synthetic reply")
+    if exists:
+        after.write_text("{", encoding="utf-8")
+    result = CliRunner().invoke(cli.app, ["compare", "--base", str(before), "--head", str(after)])
+
+    assert result.exit_code == 2
+    assert diagnostic in result.stderr

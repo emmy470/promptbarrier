@@ -23,7 +23,7 @@ except ConfigError as error:
 | `endpoints` | 至少一个端点，`name` 唯一 |
 | `cases` | 至少一个用例，`id` 唯一 |
 | `thresholds` | 可省略，各数值门槛默认未设置，`fail_on_critical_tag` 默认 `false` |
-| `baseline` | 可省略。填写基线路径时，加载配置会保留路径文本 |
+| `baseline` | 可省略。`run` 以 YAML 所在目录解析相对路径，也支持绝对路径 |
 
 超时单位为秒，必须为正数。`temperature` 范围为 `[0, 2]`，`max_tokens` 和 `concurrency` 必须为正整数。配置字段按 YAML 类型检查，字符串形式的数值和布尔值会报错。
 
@@ -85,7 +85,9 @@ promptcanon run --config gate.yaml --endpoint local-demo --tag critical --concur
 | `--concurrency N` | 覆盖 `defaults.concurrency`，`N` 为正整数 |
 | `--format` | `text`、`json` 或 `junit`，默认 `text` |
 
-`run` 输出端点、用例 ID、结果和失败原因。JSON 还提供用量、耗时、尝试次数与评审分数。当前按用例结果决定退出码。配置错误返回 `2`，其他执行错误返回 `3`，用例未达到预期返回 `1`，全部达到预期返回 `0`。多种结果同时出现时按上述顺序决定退出码。基线和阈值判定随门禁引擎接入。[命令联测](../tests/test_run.py)
+`run` 输出逐用例结果、各端点的汇总指标和门禁诊断。JSON 保留 `summary` 和 `results`，并通过 `gate` 提供门禁退出码、阈值诊断与基线对比。JUnit 在逐用例结果外为违反的门禁规则添加失败项，告警记录在 `system-out`。[命令联测](../tests/test_run.py)
+
+退出码按优先级依次为配置错误 `2`、执行错误 `3`、门禁失败 `1`，其余为通过 `0`。运行未完成时，输出保留逐用例状态与错误原因，并跳过汇总门禁。`--endpoint` 对比指定端点。`--tag` 只运行部分用例时，绝对阈值针对所选用例检查，基线对比保留逐用例差异并跳过汇总差值与总费用涨幅检查。用例指纹与删除告警仍以全量配置判定。
 
 ## 基线文件
 
@@ -107,14 +109,24 @@ restored = load_baseline("gate.baseline.json")
 
 写入使用目标目录中的独立临时文件，写完并同步后原子替换。`load_baseline()` 对缺失文件返回 `None`，文件读取失败、格式错误或字段不合法时抛出 `BaselineError`。[基线测试](../tests/test_baseline.py)
 
+离线比较两份基线时，`compare` 按端点名和用例 ID 匹配，输出 JSON。结果包含增删与变更、端点汇总差值、逐用例状态与指标，以及回复指纹是否变化。`pass_rate_delta` 是比率的差值，`0.05` 表示上升 5 个百分点。成功生成差异返回 `0`，文件缺失或无效返回 `2`。
+
+```shell
+promptcanon compare --base before.json --head after.json
+```
+
 ## 门槛
 
 | 字段 | 范围与单位 |
 | --- | --- |
-| `min_pass_rate` | `[0, 1]` 比例 |
+| `min_pass_rate` | `[0, 1]` 比例，未填写时要求全部用例达到预期 |
 | `max_case_cost_usd` | 非负数，美元 |
 | `max_total_cost_increase_pct` | 非负数，百分数。`20` 表示 20% |
 | `max_p95_latency_ms` | 正数，毫秒 |
 | `fail_on_critical_tag` | 布尔值。启用时，带 `critical` 标签的用例失败将直接阻断 |
 
-门禁执行阶段约定退出码 `0` 表示通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。
+门禁按端点判定。普通用例失败计入加权通过率，达到通过率下限时允许部分普通用例失败。各数值恰好等于阈值时通过。
+
+- 费用门槛使用基线格式的六位小数估算值。总费用涨幅按 `(当前费用 − 基线费用) / 基线费用 × 100` 计算。费用从零到零的涨幅为 `0`。基线费用为零且当前费用为正时，触发任何已配置的涨幅上限。
+- 缺少单价、用量或对应端点基线时，无法评估的费用门槛发出告警。初次运行缺少基线时仍检查绝对阈值。损坏的基线按配置错误处理。
+- 删除用例时告警并提示在 PR 中说明。用例指纹改变时告警并提示通过 `baseline update` 更新基线。[门禁规则测试](../tests/test_diff.py)

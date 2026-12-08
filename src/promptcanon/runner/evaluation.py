@@ -8,7 +8,14 @@ import httpx
 from promptcanon.assertions import AssertionResult, evaluate_text
 from promptcanon.assertions.json_schema import evaluate_json_schema
 from promptcanon.config import ConfigError
-from promptcanon.models import Case, GateConfig, JsonSchemaAssertion, JudgeAssertion, TextAssertion
+from promptcanon.models import (
+    Case,
+    Endpoint,
+    GateConfig,
+    JsonSchemaAssertion,
+    JudgeAssertion,
+    TextAssertion,
+)
 from promptcanon.runner.executor import (
     CompletionRequest,
     ExecutionError,
@@ -49,6 +56,24 @@ class CaseResult:
         return self.assertion.reason or "用例预期断言失败，实际通过"
 
 
+def select_scope(
+    config: GateConfig,
+    *,
+    endpoint_name: str | None = None,
+    tag: str | None = None,
+) -> tuple[list[Endpoint], list[Case]]:
+    """Resolve the endpoints and cases whose results belong to the run."""
+    endpoints = config.endpoints
+    if endpoint_name is not None:
+        endpoints = [endpoint for endpoint in endpoints if endpoint.name == endpoint_name]
+        if not endpoints:
+            raise ConfigError(f"未配置端点 {endpoint_name!r}")
+    cases = config.cases if tag is None else [case for case in config.cases if tag in case.tags]
+    if not cases:
+        raise ConfigError(f"标签 {tag!r} 未匹配任何用例")
+    return endpoints, cases
+
+
 async def evaluate(
     client: httpx.AsyncClient,
     config: GateConfig,
@@ -57,16 +82,9 @@ async def evaluate(
     tag: str | None = None,
 ) -> list[CaseResult]:
     """Run the selected cases and resolve any judge against the full endpoint list."""
+    selected_endpoints, selected_cases = select_scope(config, endpoint_name=endpoint_name, tag=tag)
     endpoints = {endpoint.name: endpoint for endpoint in config.endpoints}
-    selected_endpoints = config.endpoints
-    if endpoint_name is not None:
-        if endpoint_name not in endpoints:
-            raise ConfigError(f"未配置端点 {endpoint_name!r}")
-        selected_endpoints = [endpoints[endpoint_name]]
-
-    cases = {case.id: case for case in config.cases if tag is None or tag in case.tags}
-    if not cases:
-        raise ConfigError(f"标签 {tag!r} 未匹配任何用例")
+    cases = {case.id: case for case in selected_cases}
 
     executions = await execute_requests(
         client,
