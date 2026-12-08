@@ -87,6 +87,26 @@ promptcanon run --config gate.yaml --endpoint local-demo --tag critical --concur
 
 `run` 输出端点、用例 ID、结果和失败原因。JSON 还提供用量、耗时、尝试次数与评审分数。当前按用例结果决定退出码。配置错误返回 `2`，其他执行错误返回 `3`，用例未达到预期返回 `1`，全部达到预期返回 `0`。多种结果同时出现时按上述顺序决定退出码。基线和阈值判定随门禁引擎接入。[命令联测](../tests/test_run.py)
 
+## 基线文件
+
+`build_baseline(config, results)` 将同一配置的完整评测结果生成 v1 基线。每个端点与用例组合需要一个 `pass` 或 `fail` 判定。文件保存带时区的生成时间、用例指纹、端点汇总和逐用例结果。逐用例记录包含状态、耗时、token 数、费用估算及回复指纹。
+
+- `cases_digest` 对规范化后的用例定义计算 SHA-256。用例按 ID 排序，标签去重排序，JSON 对象键统一排序。用例字段、消息顺序、文本中的空白和换行参与计算。
+- `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。两种指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
+- 端点通过率按用例权重计算。P95 取升序延迟中位于第 `ceil(0.95 × 用例数)` 的值。费用按被测端点的输入和输出 token 与各自的千 token 单价估算，单例和端点总额分别按原始估算四舍五入到 6 位小数。缺少任一用量或单价时，费用保留为 `null`。
+
+`results` 可由 `promptcanon.runner.evaluation.evaluate(client, config)` 取得。将基线写入指定路径后，可用同一模块读取并校验。
+
+```python
+from promptcanon.baseline.store import build_baseline, load_baseline, write_baseline
+
+baseline = build_baseline(config, results)
+write_baseline("gate.baseline.json", baseline)
+restored = load_baseline("gate.baseline.json")
+```
+
+写入使用目标目录中的独立临时文件，写完并同步后原子替换。`load_baseline()` 对缺失文件返回 `None`，文件读取失败、格式错误或字段不合法时抛出 `BaselineError`。[基线测试](../tests/test_baseline.py)
+
 ## 门槛
 
 | 字段 | 范围与单位 |

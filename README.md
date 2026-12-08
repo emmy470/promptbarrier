@@ -91,6 +91,7 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] 异步并发执行、重试和超时分类
 - [x] `exact`、`contains`、`not_contains` 和 `regex` 文本断言
 - [x] JSON Schema 断言、可选模型评审和 `run` 命令
+- [x] 基线指纹、读取和原子写入
 - [ ] 基线对比、质量与成本门禁、报告和 GitHub Action
 - [ ] 可运行样例、发布文档和 v0.1 首发
 

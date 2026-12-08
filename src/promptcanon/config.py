@@ -64,13 +64,13 @@ def load_config(path: str | Path = "gate.yaml") -> GateConfig:
         return GateConfig.model_validate(document)
     except ValidationError as exc:
         details = "\n".join(
-            _format_issue(issue)
+            format_validation_issue(issue)
             for issue in exc.errors(include_url=False, include_context=False, include_input=False)
         )
         raise ConfigError(f"配置文件 {source} 校验失败\n{details}") from None
 
 
-def _format_issue(issue: ErrorDetails) -> str:
+def format_validation_issue(issue: ErrorDetails) -> str:
     location = issue["loc"]
     message = issue["msg"].removeprefix("Value error, ")
     if issue["type"] in {"union_tag_not_found", "union_tag_invalid"}:
