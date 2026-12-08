@@ -40,6 +40,14 @@ except ConfigError as error:
 
 适配器返回首条 `choices[0].message.content` 的原始文本，并解析 `usage.prompt_tokens` 和 `usage.completion_tokens`。缺少用量数据时，对应计数为 `None`。HTTP 错误提供状态码和服务端返回的 `Retry-After`，网络故障、超时和响应格式错误分别报告。[模拟 HTTP 测试](../tests/test_providers.py)
 
+### 异步执行
+
+Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 `promptcanon.runner.executor.execute(client, config)`。执行器向每个端点发送每条用例，结果按端点与用例在配置中的顺序返回。
+
+- `defaults.concurrency` 限制同一次执行的在途请求数，由所有端点共享。`defaults.timeout_s` 约束每次请求，退避等待期间释放并发名额。
+- 超时、传输失败、HTTP 408、429 和 5xx 最多重试两次，默认依次等待 0.5 秒和 1 秒。有效的 `Retry-After` 可延长等待，支持秒数和 HTTP 日期。服务端要求等待超过 30 秒时，当前组合返回 HTTP 错误。
+- 每个组合返回 `ok` 或 `error`，附尝试次数和 `latency_ms`。每次取得并发名额后开始计时，结果累计各次请求的耗时。成功结果含回复和可用的 token 用量，失败结果区分配置、HTTP、传输、超时和响应格式错误。[执行器测试](../tests/test_executor.py)
+
 ## 断言
 
 | `assert.type` | 参数 |
