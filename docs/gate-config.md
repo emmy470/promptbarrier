@@ -34,6 +34,12 @@ except ConfigError as error:
 - 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色与文本，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
 - `description` 和 `tags` 可省略。`weight` 为正整数，默认 `1`。`expect` 默认为 `pass`，设为 `fail` 表示断言预期判为失败。
 
+### OpenAI 兼容文本请求
+
+适配器在 `base_url` 的现有路径后追加 `/chat/completions`，发送 `stream: false` 的文本请求。请求使用端点的 `model`、用例的 `messages`，以及 `defaults` 中的 `temperature`、`max_tokens` 和 `timeout_s`。端点声明 `api_key_env` 时，从该环境变量读取 Bearer 凭据。
+
+适配器返回首条 `choices[0].message.content` 的原始文本，并解析 `usage.prompt_tokens` 和 `usage.completion_tokens`。缺少用量数据时，对应计数为 `None`。HTTP 错误提供状态码和服务端返回的 `Retry-After`，网络故障、超时和响应格式错误分别报告。[模拟 HTTP 测试](../tests/test_providers.py)
+
 ## 断言
 
 | `assert.type` | 参数 |
