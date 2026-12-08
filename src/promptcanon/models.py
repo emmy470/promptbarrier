@@ -1,7 +1,8 @@
-"""Typed declarations for version 1 of the gate configuration."""
+"""Typed declarations for the version 1 gate configuration and baseline."""
 
 import re
 from collections.abc import Iterable, Iterator
+from datetime import datetime
 from typing import Annotated, Literal, Self
 
 from jsonschema import Draft202012Validator
@@ -10,11 +11,13 @@ from jsonschema.protocols import Validator
 from jsonschema.validators import validator_for
 from pydantic import (
     AnyHttpUrl,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
     JsonValue,
     NonNegativeFloat,
+    NonNegativeInt,
     PositiveFloat,
     PositiveInt,
     StringConstraints,
@@ -29,6 +32,7 @@ NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 UnitFraction = Annotated[float, Field(ge=0, le=1)]
 JsonSchema = dict[str, JsonValue] | bool
 TextAssertionType = Literal["exact", "contains", "not_contains", "regex"]
+Sha256Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
 class _ConfigModel(BaseModel):
@@ -194,6 +198,38 @@ class GateConfig(_ConfigModel):
         if issues:
             raise ValidationError.from_exception_data(type(self).__name__, issues)
         return self
+
+
+class BaselineTokens(_ConfigModel):
+    input: NonNegativeInt | None
+    output: NonNegativeInt | None
+
+
+class BaselineCase(_ConfigModel):
+    status: Literal["pass", "fail"]
+    latency_ms: NonNegativeFloat
+    tokens: BaselineTokens
+    cost_usd: NonNegativeFloat | None
+    output_digest: Sha256Digest
+
+
+class BaselineEndpoint(_ConfigModel):
+    pass_rate: UnitFraction
+    p95_latency_ms: NonNegativeFloat
+    total_cost_usd: NonNegativeFloat | None
+    cases: Annotated[dict[NonBlank, BaselineCase], Field(min_length=1)]
+
+
+class Baseline(_ConfigModel):
+    version: Annotated[int, Field(ge=1, le=1)]
+    created_at: AwareDatetime
+    cases_digest: Sha256Digest
+    endpoints: Annotated[dict[NonBlank, BaselineEndpoint], Field(min_length=1)]
+
+    @field_validator("created_at", mode="before")
+    @classmethod
+    def parse_created_at(cls, value: object) -> object:
+        return datetime.fromisoformat(value) if isinstance(value, str) else value
 
 
 def _issue_at(location: tuple[str | int, ...], message: str) -> InitErrorDetails:
