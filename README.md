@@ -1,0 +1,75 @@
+# promptcanon
+
+给 Prompt 和 Agent 写回归测试。v0.1 的目标是用一份 YAML 定义用例，把输出质量、费用和延迟纳入 GitHub PR 门禁。当前开发版可安装并验证 CLI 入口。
+
+## 安装
+
+准备 Python 3.11 和 uv，从源码安装开发版。[uv 安装文档](https://docs.astral.sh/uv/)
+
+```shell
+git clone https://github.com/emmy470/promptcanon.git
+cd promptcanon
+uv sync --locked --python 3.11 --extra dev
+```
+
+## 快速开始
+
+```shell
+uv run --locked promptcanon --help
+uv run --locked promptcanon --version
+```
+
+第二条命令输出 `promptcanon` 和已安装的版本号。
+
+## 适用场景
+
+- 改动 Prompt 后，检查输出的文本或 JSON 结构是否仍满足约定。
+- 切换模型前，用同一批用例比较通过率、费用和延迟。
+- 在 PR 中定位回归用例，并为有意变更记录基线更新原因。
+
+## 命令速查
+
+| 命令 | 用途 |
+| --- | --- |
+| `promptcanon --help` | 查看 CLI 帮助 |
+| `promptcanon --version` | 查看已安装版本 |
+| `python -m promptcanon --help` | 在已安装的 Python 环境中查看帮助 |
+
+## 配置契约
+
+计划中的 `gate.yaml` 将声明评测用例、模型端点、断言、门禁阈值和基线路径。首个可运行样例采用合成数据和 Mock 端点。
+
+## CI 集成
+
+本仓库的 CI 在 Python 3.11 上执行 lint、格式检查、类型检查、测试覆盖率和 wheel 安装冒烟。评测门禁 Action 的开发进度见路线图。[CI 配置](.github/workflows/ci.yml)
+
+## 项目自测
+
+```shell
+uv run --locked --extra dev pytest --cov=promptcanon
+```
+
+## 与 Python 测试框架的分工
+
+`pytest` 负责本项目的代码测试。`promptcanon` 的评测契约面向 Prompt 和模型行为，用端点基线记录通过率、费用和延迟。
+
+## 常见问题
+
+**查看帮助需要模型密钥吗？** 帮助、版本与自测命令均在本机运行。
+
+**评测费用如何计算？** 计划按配置中的输入与输出 token 单价估算，报告以美元显示。
+
+## 路线图
+
+- [x] Python 包、CLI 入口与 CI 骨架
+- [ ] `gate.yaml` 契约、Mock 和 OpenAI 兼容端点、断言执行
+- [ ] 基线对比、质量与成本门禁、报告和 GitHub Action
+- [ ] 可运行样例、发布文档和 v0.1 首发
+
+## 许可与贡献
+
+项目采用 MIT。开发与验证命令见贡献指南，各版本的变更见 CHANGELOG。[许可证](LICENSE) · [贡献指南](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md)
+
+## 作者与致谢
+
+- **作者**：emmy470（GitHub：https://github.com/emmy470）｜ KingSleyF（Gitee：https://gitee.com/KingSleyF）
