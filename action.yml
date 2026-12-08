@@ -1,0 +1,85 @@
+name: promptcanon
+description: Run prompt regression gates and publish the evaluation report to GitHub Actions and pull requests.
+author: emmy470
+
+inputs:
+  config:
+    description: Path to gate.yaml relative to the job workspace
+    default: gate.yaml
+  comment:
+    description: Create or update a comment on a same-repository pull request
+    default: "true"
+  endpoints:
+    description: JSON array of endpoint names, or an empty value to evaluate all endpoints
+    default: ""
+  require_baseline:
+    description: Require an existing baseline file before evaluating
+    default: "true"
+
+outputs:
+  exit-code:
+    description: Evaluation exit code (0 pass, 1 gate failure, 2 configuration error, 3 execution error)
+    value: ${{ steps.evaluate.outputs.exit-code }}
+  report-path:
+    description: Absolute path to the full Markdown report
+    value: ${{ steps.evaluate.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv and Python
+      uses: astral-sh/setup-uv@v7
+      with:
+        version: "0.12.5"
+        python-version: "3.11"
+        enable-cache: "false"
+
+    - name: Evaluate and write job summary
+      id: evaluate
+      shell: bash
+      env:
+        PROMPTCANON_CONFIG: ${{ inputs.config }}
+        PROMPTCANON_ENDPOINTS: ${{ inputs.endpoints }}
+        PROMPTCANON_REQUIRE_BASELINE: ${{ inputs.require_baseline }}
+      run: |
+        uv run --project "$GITHUB_ACTION_PATH" --isolated --locked --no-dev \
+          python -I -m promptcanon.integrations.github_action
+
+    - name: Publish pull request report
+      if: >-
+        ${{ inputs.comment == 'true' && github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name == github.repository }}
+      uses: actions/github-script@v8
+      env:
+        PROMPTCANON_SUMMARY: ${{ steps.evaluate.outputs.summary-path }}
+      with:
+        script: |
+          const { readFileSync } = require('node:fs');
+          const marker = '<!-- promptcanon-report -->\n';
+          const body = marker + readFileSync(process.env.PROMPTCANON_SUMMARY, 'utf8');
+          const target = { ...context.repo, issue_number: context.payload.pull_request.number };
+          const { listComments, updateComment, createComment } = github.rest.issues;
+
+          try {
+            for await (const page of github.paginate.iterator(listComments, { ...target, per_page: 100 })) {
+              const report = page.data.find(comment =>
+                comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker)
+              );
+              if (report) {
+                await updateComment({ ...context.repo, comment_id: report.id, body });
+                core.info(`Updated promptcanon comment ${report.id}.`);
+                return;
+              }
+            }
+            const { data: report } = await createComment({ ...target, body });
+            core.info(`Created promptcanon comment ${report.id}.`);
+          } catch (error) {
+            core.warning(`Could not publish promptcanon comment (HTTP ${error.status ?? 'unknown'}).`);
+          }
+
+    - name: Enforce evaluation result
+      if: ${{ !cancelled() && steps.evaluate.outputs.exit-code != '' }}
+      shell: bash
+      env:
+        PROMPTCANON_EXIT_CODE: ${{ steps.evaluate.outputs.exit-code }}
+      run: exit "$PROMPTCANON_EXIT_CODE"

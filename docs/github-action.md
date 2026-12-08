@@ -1,0 +1,50 @@
+# GitHub Action
+
+用 `promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml` 和基线文件提交到仓库。以下工作流使用 `main` 上的开发版。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md)
+
+```yaml
+name: Prompt regression
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: promptcanon-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: gate
+        uses: emmy470/promptcanon@main
+        with:
+          config: gate.yaml
+          comment: "true"
+          require_baseline: "true"
+        env:
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+```
+
+## 输入
+
+| 输入 | 默认值 | 用途 |
+| --- | --- | --- |
+| `config` | `gate.yaml` | 配置路径，相对被检出的仓库。基线路径相对配置所在目录解析 |
+| `endpoints` | 空字符串 | 评测全部端点。可传入非空 JSON 字符串数组，如 `'["candidate", "reference"]'`，通过率、费用与延迟只比较所选端点。模型评审仍可引用配置中的评审端点 |
+| `require_baseline` | `"true"` | 要求基线文件存在并能通过校验。`"false"` 允许在缺少基线时按绝对阈值运行 |
+| `comment` | `"true"` | 用当前工作流的令牌创建或更新同仓 PR 的一条报告评论，需 `pull-requests: write` |
+
+示例只给同仓 PR 的评测传入模型密钥。对于 fork PR，可用合成端点和只读权限运行并查看 Job Summary。只需摘要时设 `comment: "false"`。如果评论接口返回权限错误，Action 会记录告警并按评测结果退出。
+
+## 报告和检查结果
+
+Action 只运行一次评测。Job Summary 与 PR 评论展示同一份 Markdown，包含逐用例状态与诊断、加权通过率、P95 延迟、费用和基线差值。重跑同一 PR 时更新原评论。较长的报告在两个位置都显示同一份预览，完整内容通过 `report-path` 取得。[报告内容](gate-config.md#报告格式)
+
+Action 先写报告，再返回 `exit-code`。`0` 为通过，`1` 为门禁阻断，`2` 为配置错误，`3` 为执行错误。后续步骤可用 `if: always()` 读取 `steps.gate.outputs.report-path` 获取本次评测的完整 Markdown 文件。

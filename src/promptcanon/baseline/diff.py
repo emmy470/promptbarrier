@@ -71,12 +71,15 @@ def compare_baselines(
     current: Baseline,
     *,
     endpoint_name: str | None = None,
+    endpoint_names: Collection[str] | None = None,
     excluded_case_ids: Collection[str] = (),
 ) -> BaselineDiff:
     """Compare snapshots. Exclude unevaluated case IDs from the reference snapshot."""
     names = baseline.endpoints.keys() | current.endpoints.keys()
     if endpoint_name is not None:
         names &= {endpoint_name}
+    if endpoint_names is not None:
+        names.intersection_update(endpoint_names)
     return BaselineDiff(
         cases_digest_changed=baseline.cases_digest != current.cases_digest,
         endpoints={
@@ -94,10 +97,13 @@ def evaluate_gate(
     baseline: Baseline | None = None,
     *,
     endpoint_name: str | None = None,
+    endpoint_names: Collection[str] | None = None,
     tag: str | None = None,
 ) -> GateResult:
     """Apply the gate to a run, using absolute limits even without a baseline."""
-    endpoints, selected_cases = select_scope(config, endpoint_name=endpoint_name, tag=tag)
+    endpoints, selected_cases = select_scope(
+        config, endpoint_name=endpoint_name, endpoint_names=endpoint_names, tag=tag
+    )
     error_code = evaluation_error_code(results)
     if error_code is not None:
         return GateResult(exit_code=error_code)
@@ -118,7 +124,11 @@ def evaluate_gate(
             )
     else:
         comparison = compare_baselines(
-            baseline, current, endpoint_name=endpoint_name, excluded_case_ids=excluded_case_ids
+            baseline,
+            current,
+            endpoint_name=endpoint_name,
+            endpoint_names=endpoint_names,
+            excluded_case_ids=excluded_case_ids,
         )
         if excluded_case_ids:
             comparison.cases_digest_changed = baseline.cases_digest != cases_digest(config.cases)
