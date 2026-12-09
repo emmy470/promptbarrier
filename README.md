@@ -143,13 +143,13 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 | `pytest` | 编写 Python 单元测试和集成测试，用 fixture 管理测试依赖与状态 |
 | Promptfoo | 配置多种模型与断言，开展模型评测、对比和红队测试 |
 
-[pytest 文档](https://docs.pytest.org/en/stable/) · [Promptfoo 文档](https://www.promptfoo.dev/docs/intro/)
+[与 Promptfoo 的详细对比](docs/faq.md#与-promptfoo-的差异) · [pytest 文档](https://docs.pytest.org/en/stable/) · [Promptfoo 文档](https://www.promptfoo.dev/docs/intro/)
 
 ## 常见问题
 
 **一定需要模型密钥吗？** 本机 mock 和帮助命令可以直接运行。使用真实模型时，按端点的 `api_key_env` 提供密钥。
 
-**费用怎样估算？** 输入和输出 token 分别乘以对应的千 token 单价，除以 1000 后相加，单位为美元。用量或单价缺失时，已配置的费用门槛会告警。[计费口径](docs/gate-config.md#基线文件)
+**费用怎样估算？** 用被测端点返回的输入与输出 token 数和各自的千 token 单价估算。[计算公式与示例](docs/faq.md#费用怎么估算)
 
 **怎样判断 CI 结果？** 退出码 `0` 表示通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。报告会保留具体用例状态和诊断。[退出码与筛选](docs/gate-config.md#运行)
 
@@ -164,7 +164,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 
 ## 许可、贡献与中文文档
 
-项目采用 MIT。配置格式、Action 接入和独立程序都有中文说明。[许可证](LICENSE) · [贡献指南](CONTRIBUTING.md) · [配置](docs/gate-config.md) · [Action](docs/github-action.md) · [独立程序](docs/binaries.md) · [CHANGELOG](CHANGELOG.md)
+项目采用 MIT。[许可证](LICENSE) · [贡献指南](CONTRIBUTING.md) · [中文文档](docs/README.md) · [常见问题](docs/faq.md) · [CHANGELOG](CHANGELOG.md)
 
 ### 作者与致谢
 

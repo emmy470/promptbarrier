@@ -48,3 +48,5 @@ jobs:
 Action 只运行一次评测。Job Summary 与 PR 评论展示同一份 Markdown，包含逐用例状态与诊断、加权通过率、P95 延迟、费用和基线差值。重跑同一 PR 时更新原评论。较长的报告在两个位置都显示同一份预览，完整内容通过 `report-path` 取得。[报告内容](gate-config.md#报告格式)
 
 Action 先写报告，再返回 `exit-code`。`0` 为通过，`1` 为门禁阻断，`2` 为配置错误，`3` 为执行错误。后续步骤可用 `if: always()` 读取 `steps.gate.outputs.report-path` 获取本次评测的完整 Markdown 文件。
+
+[CI 失败排查](faq.md#ci-失败怎么排查) · [PR 评论排查](faq.md#为什么看不到-pr-评论)
