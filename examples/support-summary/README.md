@@ -23,7 +23,7 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 
 ## 真实模型
 
-配置以阿里云百炼中国内地的 `qwen-plus` 为例。将自备 API 密钥设为环境变量 `PROMPTCANON_SUPPORT_API_KEY`，然后在仓库根目录运行。使用其他 OpenAI 兼容服务时，按服务商修改 `base_url` 和 `model`。[百炼 Chat Completions](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions)
+配置以 DeepSeek 的 `deepseek-flash` 为例。将自备 API 密钥设为环境变量 `PROMPTCANON_SUPPORT_API_KEY`，然后在仓库根目录运行。使用其他 OpenAI 兼容服务时，按服务商修改 `base_url` 和 `model`。[DeepSeek API 接入文档](https://api-docs.deepseek.com/zh-cn/)
 
 ```shell
 uv run --locked --python 3.11 promptcanon run --config examples/support-summary/gate.yaml

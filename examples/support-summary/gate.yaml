@@ -1,13 +1,14 @@
 version: 1
 defaults:
+  timeout_s: 60
   temperature: 0
-  max_tokens: 400
+  max_tokens: 4096
 
 endpoints:
   - name: support-summary
     provider: openai-compatible
-    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model: qwen-plus
+    base_url: https://api.deepseek.com
+    model: deepseek-flash
     api_key_env: PROMPTCANON_SUPPORT_API_KEY
 
 cases:
