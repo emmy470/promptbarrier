@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 未发布
+
+- 完善 README 的安装、客服摘要快速开始、配置和 Action 接入说明，加入提示词变更触发 PR 门禁并在修复后恢复通过的实跑 GIF。
+
 ## v0.1.0 · 2026-12-08
 
 首次 GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序。解压即可运行。各平台归档可用 `SHA256SUMS.txt` 校验。[下载与使用](https://github.com/emmy470/promptcanon/blob/v0.1.0/docs/binaries.md)
