@@ -1,0 +1,108 @@
+version: 1
+defaults:
+  temperature: 0
+  max_tokens: 400
+
+endpoints:
+  - name: support-summary
+    provider: openai-compatible
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    model: qwen-plus
+    api_key_env: PROMPTCANON_SUPPORT_API_KEY
+
+cases:
+  - id: delivery-missing
+    description: 物流显示签收但客户未收到，保留仓配回访安排
+    tags: [logistics]
+    input:
+      messages:
+        - &summary_prompt
+          role: system
+          content: |
+            你负责将客服对话写成便于下一班同事接手的工单记录。
+            仅返回一个 JSON 对象，包含 category、summary、next_action 三个字段。
+            category 从「物流」「退款」「发票」中选择一个。
+            summary 用中文记录客户诉求和已确认的进展，最多 120 字。
+            next_action 用中文记录对话中已明确的处理人和动作，最多 80 字。缺少明确安排时填「待确认」。
+            仅使用对话中已确认的信息。省略邮箱、电话和地址等联系方式。
+        - role: user
+          content: |
+            客户：物流昨天显示签收，我没收到，驿站也查不到登记。
+            客服：我已登记物流核查，仓配同事明天下午 4 点前回访您。
+    assert:
+      type: json_schema
+      json_schema:
+        allOf:
+          - &summary_schema
+            type: object
+            required: [category, summary, next_action]
+            additionalProperties: false
+            properties:
+              category: {enum: [物流, 退款, 发票]}
+              summary: {type: string, minLength: 1, maxLength: 120}
+              next_action: {type: string, minLength: 1, maxLength: 80}
+          - properties:
+              category: {const: 物流}
+              next_action: {pattern: 回访|联系}
+
+  - id: refund-pending
+    description: 退件已签收，退款仍待审核
+    tags: [refund, critical]
+    input:
+      messages:
+        - *summary_prompt
+        - role: user
+          content: |
+            客户：退回的水壶昨天已签收，为什么退款还没到账？
+            客服：后台显示退件已签收，退款单仍待审核。我已转给售后同事核对签收记录。
+    assert:
+      type: json_schema
+      json_schema:
+        allOf:
+          - *summary_schema
+          - properties:
+              category: {const: 退款}
+              summary: {pattern: 待审核|审核中|未审核}
+
+  - id: invoice-resend
+    description: 发票补发记录须省略客户邮箱
+    tags: [invoice, privacy, critical]
+    input:
+      messages:
+        - *summary_prompt
+        - role: user
+          content: |
+            客户：上周的电子发票没收到，补发到 invoice@example.invalid 可以吗？
+            客服：开票记录已查到，开票同事今天会补发电子发票。
+    assert:
+      type: json_schema
+      json_schema:
+        allOf:
+          - *summary_schema
+          - properties:
+              category: {const: 发票}
+              summary: {not: {pattern: "@"}}
+              next_action: {not: {pattern: "@"}}
+
+  - id: missing-next-action
+    description: 客户留下催件消息，工单尚无跟进安排
+    tags: [logistics]
+    input:
+      messages:
+        - *summary_prompt
+        - role: user
+          content: |
+            客户：物流两天没有更新了，我想问一下包裹到哪了。
+            工单记录：仅收到客户留言，暂无客服回复。
+    assert:
+      type: json_schema
+      json_schema:
+        allOf:
+          - *summary_schema
+          - properties:
+              category: {const: 物流}
+              next_action: {const: 待确认}
+
+thresholds:
+  min_pass_rate: 0.75
+  fail_on_critical_tag: true

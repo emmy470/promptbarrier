@@ -1,0 +1,22 @@
+{
+  "delivery-missing": {
+    "category": "物流",
+    "summary": "包裹显示签收但客户未收到，驿站无登记，客服已登记物流核查。",
+    "next_action": "仓配同事明天下午 4 点前回访。"
+  },
+  "refund-pending": {
+    "category": "退款",
+    "summary": "客户询问退款进度，退件已签收，退款单仍待审核，客服已转售后。",
+    "next_action": "售后同事核对签收记录。"
+  },
+  "invoice-resend": {
+    "category": "发票",
+    "summary": "客户未收到电子发票并申请补发，客服已查到开票记录。",
+    "next_action": "开票同事今天补发电子发票。"
+  },
+  "missing-next-action": {
+    "category": "物流",
+    "summary": "客户反映物流两天无更新并查询包裹进度，工单暂无客服回复。",
+    "next_action": "待确认"
+  }
+}

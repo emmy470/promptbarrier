@@ -30,6 +30,12 @@ uv sync --locked --python 3.11 --extra dev
 
 ## 快速开始
 
+安装 uv 后，在克隆的仓库根目录运行客服摘要示例。mock 模式使用合成工单和本机端点，无需模型密钥。[示例说明](examples/support-summary/README.md)
+
+```shell
+uv run --locked --python 3.11 python examples/support-summary/run_mock.py
+```
+
 ```shell
 uv run --locked promptcanon --help
 uv run --locked promptcanon --version
@@ -123,7 +129,8 @@ uv run --locked --extra dev pytest --cov=promptcanon
 - [x] Rich 终端、Markdown、JSON 和 JUnit 报告
 - [x] GitHub Action 与 PR 摘要
 - [x] GitHub Release 与多平台独立程序
-- [ ] 可运行样例和发布文档
+- [x] 可运行的客服摘要示例与 mock 模式
+- [ ] 发布文档
 
 ## 许可与贡献
 
