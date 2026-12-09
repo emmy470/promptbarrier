@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
-from promptcanon.models import GateConfig
-from promptcanon.runner import executor
-from promptcanon.runner.providers import Completion
+from promptbarrier.models import GateConfig
+from promptbarrier.runner import executor
+from promptbarrier.runner.providers import Completion
 
 pytestmark = pytest.mark.asyncio
 
@@ -242,7 +242,7 @@ async def test_missing_credentials_do_not_abort_other_endpoints(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     gate = make_gate(endpoint_count=2)
-    key_env = "PROMPTCANON_EXECUTOR_TEST_MISSING_KEY"
+    key_env = "PROMPTBARRIER_EXECUTOR_TEST_MISSING_KEY"
     monkeypatch.delenv(key_env, raising=False)
     gate.endpoints[0] = gate.endpoints[0].model_copy(update={"api_key_env": key_env})
 

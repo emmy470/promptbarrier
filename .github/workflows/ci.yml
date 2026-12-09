@@ -33,23 +33,23 @@ jobs:
         run: uv run --no-sync mypy
 
       - name: Tests
-        run: uv run --no-sync pytest --cov=promptcanon
+        run: uv run --no-sync pytest --cov=promptbarrier
 
       - name: Build and install wheel
         run: |
           uv build --no-sources
-          uv venv "$RUNNER_TEMP/promptcanon-wheel"
-          uv pip install --python "$RUNNER_TEMP/promptcanon-wheel/bin/python" dist/*.whl
+          uv venv "$RUNNER_TEMP/promptbarrier-wheel"
+          uv pip install --python "$RUNNER_TEMP/promptbarrier-wheel/bin/python" dist/*.whl
 
       - name: CLI smoke test
         run: |
-          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --help
-          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" --version
-          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" run --help
-          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" baseline update --help
-          "$RUNNER_TEMP/promptcanon-wheel/bin/promptcanon" compare --help
-          "$RUNNER_TEMP/promptcanon-wheel/bin/python" -m promptcanon --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --version
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" baseline update --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" compare --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier --help
 
       - name: Configuration smoke test
         run: |
-          "$RUNNER_TEMP/promptcanon-wheel/bin/python" -c "from promptcanon.config import load_config; load_config('examples/gate.yaml')"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -c "from promptbarrier.config import load_config; load_config('examples/gate.yaml')"

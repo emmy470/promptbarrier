@@ -6,8 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from promptcanon.baseline.store import build_baseline, cases_digest
-from promptcanon.models import (
+from promptbarrier.baseline.store import build_baseline, cases_digest
+from promptbarrier.models import (
     Baseline,
     BaselineCase,
     BaselineEndpoint,
@@ -15,7 +15,7 @@ from promptcanon.models import (
     GateConfig,
     Thresholds,
 )
-from promptcanon.runner.evaluation import CaseResult, evaluation_error_code, select_scope
+from promptbarrier.runner.evaluation import CaseResult, evaluation_error_code, select_scope
 
 Change = Literal["added", "removed", "changed", "unchanged"]
 

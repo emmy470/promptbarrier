@@ -1,6 +1,6 @@
 # GitHub Action
 
-用 `promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml` 和基线文件提交到仓库。以下工作流固定使用 `v0.1.0`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md)
+用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml` 和基线文件提交到仓库。以下工作流固定使用 `v0.1.1`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md) · [GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier)
 
 ```yaml
 name: Prompt regression
@@ -11,7 +11,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: promptcanon-${{ github.event.pull_request.number }}
+  group: promptbarrier-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - id: gate
-        uses: emmy470/promptcanon@v0.1.0
+        uses: emmy470/promptbarrier@v0.1.1
         with:
           config: gate.yaml
           comment: "true"

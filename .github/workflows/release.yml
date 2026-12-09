@@ -52,7 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: executable-${{ matrix.target }}
-          path: dist/promptcanon-*
+          path: dist/promptbarrier-*
           if-no-files-found: error
 
   publish:
@@ -86,10 +86,10 @@ jobs:
           test -s "$notes"
           cd dist
           assets=(
-            "promptcanon-${version}-windows-x64.zip"
-            "promptcanon-${version}-linux-x64.tar.gz"
-            "promptcanon-${version}-macos-arm64.tar.gz"
-            "promptcanon-${version}-macos-x64.tar.gz"
+            "promptbarrier-${version}-windows-x64.zip"
+            "promptbarrier-${version}-linux-x64.tar.gz"
+            "promptbarrier-${version}-macos-arm64.tar.gz"
+            "promptbarrier-${version}-macos-x64.tar.gz"
           )
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
@@ -104,5 +104,5 @@ jobs:
             gh release edit "$tag" --draft=false --latest
           else
             gh release create "$tag" "${assets[@]}" SHA256SUMS.txt \
-              --verify-tag --target "$GITHUB_SHA" --title "promptcanon $tag" --notes-file "$notes" --latest
+              --verify-tag --target "$GITHUB_SHA" --title "promptbarrier $tag" --notes-file "$notes" --latest
           fi

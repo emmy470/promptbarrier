@@ -8,8 +8,8 @@ import pytest
 import yaml
 from typer.testing import CliRunner, Result
 
-from promptcanon import cli
-from promptcanon.baseline import store
+from promptbarrier import cli
+from promptbarrier.baseline import store
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 
@@ -177,7 +177,7 @@ def test_update_keeps_original_baseline_on_incomplete_evaluation(
     target = config_path.parent / document["baseline"]
     original = target.read_bytes()
     if failure == "config":
-        key = "PROMPTCANON_TEST_UPDATE_MISSING_KEY"
+        key = "PROMPTBARRIER_TEST_UPDATE_MISSING_KEY"
         monkeypatch.delenv(key, raising=False)
         document["endpoints"][0]["api_key_env"] = key
         write_config(config_path, document)

@@ -8,10 +8,10 @@ from jsonschema.validators import validator_for
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.config import ConfigError
-from promptcanon.json_output import decode_json_output
-from promptcanon.models import JsonSchemaAssertion
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.config import ConfigError
+from promptbarrier.json_output import decode_json_output
+from promptbarrier.models import JsonSchemaAssertion
 
 
 def evaluate_json_schema(assertion: JsonSchemaAssertion, output: str) -> AssertionResult:

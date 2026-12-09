@@ -3,7 +3,7 @@
 用 Python 加载仓库中的合成配置。配置检查在本地完成，读取的是文件中的端点声明和环境变量名称。
 
 ```python
-from promptcanon.config import ConfigError, load_config
+from promptbarrier.config import ConfigError, load_config
 
 try:
     config = load_config("examples/gate.yaml")
@@ -42,7 +42,7 @@ except ConfigError as error:
 
 ### 异步执行
 
-Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 `promptcanon.runner.executor.execute(client, config)`。执行器向每个端点发送每条用例，结果按端点与用例在配置中的顺序返回。
+Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 `promptbarrier.runner.executor.execute(client, config)`。执行器向每个端点发送每条用例，结果按端点与用例在配置中的顺序返回。
 
 - `defaults.concurrency` 限制同一次执行的在途请求数，由所有端点共享。`defaults.timeout_s` 约束每次请求，退避等待期间释放并发名额。
 - 超时、传输失败、HTTP 408、429 和 5xx 最多重试两次，默认依次等待 0.5 秒和 1 秒。有效的 `Retry-After` 可延长等待，支持秒数和 HTTP 日期。服务端要求等待超过 30 秒时，当前组合返回 HTTP 错误。
@@ -61,7 +61,7 @@ Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 
 
 文本断言使用回复原文。默认区分大小写，空格、换行与 Unicode 字符的具体写法均参与匹配。`value` 为空字符串时，`exact` 仅匹配空回复，`contains` 总是通过，`not_contains` 总是失败，`regex` 匹配零宽位置。
 
-Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 `promptcanon.assertions.evaluate_text(assertion, output)`。`result.passed` 表示规则是否满足，失败时 `result.reason` 提供原因。`expect` 声明用例预期的断言结果。[断言测试](../tests/test_assertions.py)
+Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 `promptbarrier.assertions.evaluate_text(assertion, output)`。`result.passed` 表示规则是否满足，失败时 `result.reason` 提供原因。`expect` 声明用例预期的断言结果。[断言测试](../tests/test_assertions.py)
 
 ### JSON Schema
 
@@ -74,7 +74,7 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 ## 运行
 
 ```shell
-promptcanon run --config gate.yaml --endpoint local-demo --tag critical --concurrency 4 --format json
+promptbarrier run --config gate.yaml --endpoint local-demo --tag critical --concurrency 4 --format json
 ```
 
 | 参数 | 行为 |
@@ -99,7 +99,7 @@ promptcanon run --config gate.yaml --endpoint local-demo --tag critical --concur
 报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
 
 ```python
-from promptcanon.report import OutputFormat, render_results
+from promptbarrier.report import OutputFormat, render_results
 
 reports = {
     output_format.value: render_results(results, output_format, gate=gate)
@@ -115,10 +115,10 @@ reports = {
 - `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。两种指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
 - 端点通过率按用例权重计算。P95 取升序延迟中位于第 `ceil(0.95 × 用例数)` 的值。费用按被测端点的输入和输出 token 与各自的千 token 单价估算，单例和端点总额分别按原始估算四舍五入到 6 位小数。缺少任一用量或单价时，费用保留为 `null`。
 
-`results` 可由 `promptcanon.runner.evaluation.evaluate(client, config)` 取得。将基线写入指定路径后，可用同一模块读取并校验。
+`results` 可由 `promptbarrier.runner.evaluation.evaluate(client, config)` 取得。将基线写入指定路径后，可用同一模块读取并校验。
 
 ```python
-from promptcanon.baseline.store import build_baseline, load_baseline, write_baseline
+from promptbarrier.baseline.store import build_baseline, load_baseline, write_baseline
 
 baseline = build_baseline(config, results)
 write_baseline("gate.baseline.json", baseline)
@@ -130,14 +130,14 @@ restored = load_baseline("gate.baseline.json")
 离线比较两份基线时，`compare` 按端点名和用例 ID 匹配，输出 JSON。结果包含增删与变更、端点汇总差值、逐用例状态与指标，以及回复指纹是否变化。`pass_rate_delta` 是比率的差值，`0.05` 表示上升 5 个百分点。成功生成差异返回 `0`，文件缺失或无效返回 `2`。
 
 ```shell
-promptcanon compare --base before.json --head after.json
+promptbarrier compare --base before.json --head after.json
 ```
 
 ## 更新基线
 
 ```shell
-promptcanon baseline update --config examples/gate.yaml --reason "调整订单摘要格式"
-promptcanon run --config examples/gate.yaml
+promptbarrier baseline update --config examples/gate.yaml --reason "调整订单摘要格式"
+promptbarrier run --config examples/gate.yaml
 ```
 
 `--config` 默认读取当前目录的 `gate.yaml`。提供 `--reason` 时，非空白文本会原样写入 v1 基线的 `reason` 字段。该字段可省略，既有 v1 基线可直接读取。

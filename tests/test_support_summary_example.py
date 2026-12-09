@@ -23,7 +23,7 @@ def test_support_summary_mock_runs_cli_gate(tmp_path: Path, leak_email: bool) ->
     result = subprocess.run(
         [sys.executable, "-I", "-X", "utf8", str(example / "run_mock.py"), "--format", "json"],
         cwd=tmp_path,
-        env={**os.environ, "PROMPTCANON_SUPPORT_API_KEY": ""},
+        env={**os.environ, "PROMPTBARRIER_SUPPORT_API_KEY": ""},
         capture_output=True,
         encoding="utf-8",
         timeout=30,

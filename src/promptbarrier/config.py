@@ -8,7 +8,7 @@ from pydantic_core import ErrorDetails
 from yaml.error import MarkedYAMLError
 from yaml.nodes import MappingNode, ScalarNode
 
-from promptcanon.models import GateConfig
+from promptbarrier.models import GateConfig
 
 
 class ConfigError(ValueError):

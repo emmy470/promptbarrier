@@ -47,9 +47,9 @@ def main() -> None:
                 sys.executable,
                 "-m",
                 "PyInstaller",
-                "--name=promptcanon",
+                "--name=promptbarrier",
                 "--onefile",
-                "--copy-metadata=promptcanon",
+                "--copy-metadata=promptbarrier",
                 "--collect-data=jsonschema_specifications",
                 "--python-option=X utf8",
                 "--distpath",
@@ -58,20 +58,20 @@ def main() -> None:
                 str(build / "work"),
                 "--specpath",
                 str(build),
-                str(ROOT / "src/promptcanon/__main__.py"),
+                str(ROOT / "src/promptbarrier/__main__.py"),
             ],
             cwd=ROOT,
             env={**os.environ, "PYINSTALLER_CONFIG_DIR": str(build / "cache")},
             check=True,
         )
-        binary = payload / ("promptcanon.exe" if system == "windows" else "promptcanon")
+        binary = payload / ("promptbarrier.exe" if system == "windows" else "promptbarrier")
         scratch = build / "smoke"
         scratch.mkdir()
         smoke_test(binary, version, scratch)
         shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         copy_dependency_licenses(payload / "licenses")
         asset = shutil.make_archive(
-            str(output_dir / f"promptcanon-{version}-{target}"),
+            str(output_dir / f"promptbarrier-{version}-{target}"),
             "zip" if system == "windows" else "gztar",
             root_dir=payload,
         )
@@ -91,7 +91,7 @@ def copy_dependency_licenses(directory: Path) -> None:
 
     for distribution in distributions():
         name = distribution.metadata["Name"]
-        if name == "promptcanon":
+        if name == "promptbarrier":
             continue
         for entry in distribution.files or ():
             if entry.parts[0].endswith(".dist-info") and entry.name.upper().startswith(
@@ -143,7 +143,7 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
             )
         return executed.stdout
 
-    if run("--version").strip() != f"promptcanon {version}":
+    if run("--version").strip() != f"promptbarrier {version}":
         raise RuntimeError("Executable version does not match pyproject.toml")
     if "baseline" not in run("--help"):
         raise RuntimeError("Executable help is missing the baseline command")

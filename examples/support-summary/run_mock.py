@@ -10,9 +10,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-from promptcanon.config import load_config
-from promptcanon.models import Endpoint
-from promptcanon.report import OutputFormat
+from promptbarrier.config import load_config
+from promptbarrier.models import Endpoint
+from promptbarrier.report import OutputFormat
 
 EXAMPLE = Path(__file__).resolve().parent
 
@@ -55,7 +55,7 @@ def run_mock(output_format: str) -> int:
 
     with (
         ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server,
-        TemporaryDirectory(prefix="promptcanon-support-") as workdir,
+        TemporaryDirectory(prefix="promptbarrier-support-") as workdir,
     ):
         endpoint = Endpoint.model_validate(
             {
@@ -80,7 +80,7 @@ def run_mock(output_format: str) -> int:
                     "-X",
                     "utf8",
                     "-m",
-                    "promptcanon",
+                    "promptbarrier",
                     "run",
                     "--config",
                     str(path),

@@ -6,13 +6,18 @@ from typing import Annotated
 import typer
 from httpx import AsyncClient
 
-from promptcanon.baseline.diff import compare_baselines, evaluate_gate
-from promptcanon.baseline.store import baseline_path, build_baseline, load_baseline, write_baseline
-from promptcanon.config import ConfigError, load_config
-from promptcanon.models import Baseline, GateConfig
-from promptcanon.report import OutputFormat, render_results
-from promptcanon.report.console import print_console
-from promptcanon.runner.evaluation import CaseResult, evaluate, evaluation_error_code
+from promptbarrier.baseline.diff import compare_baselines, evaluate_gate
+from promptbarrier.baseline.store import (
+    baseline_path,
+    build_baseline,
+    load_baseline,
+    write_baseline,
+)
+from promptbarrier.config import ConfigError, load_config
+from promptbarrier.models import Baseline, GateConfig
+from promptbarrier.report import OutputFormat, render_results
+from promptbarrier.report.console import print_console
+from promptbarrier.runner.evaluation import CaseResult, evaluate, evaluation_error_code
 
 app = typer.Typer(
     help="Prompt 和 Agent 的行为回归测试。",
@@ -28,7 +33,7 @@ def cli(
     version: Annotated[bool, typer.Option("--version", help="显示已安装的版本号。")] = False,
 ) -> None:
     if version:
-        typer.echo(f"promptcanon {installed_version('promptcanon')}")
+        typer.echo(f"promptbarrier {installed_version('promptbarrier')}")
         raise typer.Exit()
 
 

@@ -86,7 +86,7 @@ def write_gate(directory: Path, **settings: object) -> Path:
 
 def cli(config: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-I", "-X", "utf8", "-m", "promptcanon", *args, "--config", str(config)],
+        [sys.executable, "-I", "-X", "utf8", "-m", "promptbarrier", *args, "--config", str(config)],
         cwd=config.parent,
         env={**os.environ, "NO_PROXY": "127.0.0.1"},
         capture_output=True,

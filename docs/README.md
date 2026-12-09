@@ -1,4 +1,4 @@
-# promptcanon 中文文档
+# promptbarrier 中文文档
 
 | 我想做什么 | 从哪里开始 |
 | --- | --- |

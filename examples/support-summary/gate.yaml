@@ -9,7 +9,7 @@ endpoints:
     provider: openai-compatible
     base_url: https://api.deepseek.com
     model: deepseek-flash
-    api_key_env: PROMPTCANON_SUPPORT_API_KEY
+    api_key_env: PROMPTBARRIER_SUPPORT_API_KEY
 
 cases:
   - id: delivery-missing

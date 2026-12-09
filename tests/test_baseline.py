@@ -13,9 +13,9 @@ import httpx
 import pytest
 import yaml
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.baseline import store
-from promptcanon.baseline.store import (
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.baseline import store
+from promptbarrier.baseline.store import (
     BaselineError,
     build_baseline,
     cases_digest,
@@ -23,11 +23,11 @@ from promptcanon.baseline.store import (
     output_digest,
     write_baseline,
 )
-from promptcanon.config import load_config
-from promptcanon.models import Baseline, GateConfig
-from promptcanon.runner.evaluation import CaseResult, evaluate
-from promptcanon.runner.executor import ExecutionError, ExecutionResult
-from promptcanon.runner.providers import Completion
+from promptbarrier.config import load_config
+from promptbarrier.models import Baseline, GateConfig
+from promptbarrier.runner.evaluation import CaseResult, evaluate
+from promptbarrier.runner.executor import ExecutionError, ExecutionResult
+from promptbarrier.runner.providers import Completion
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 CREATED_AT = datetime(2026, 12, 8, 12, tzinfo=UTC)

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
-  <title id="title">promptcanon</title>
+  <title id="title">promptbarrier</title>
   <desc id="desc">A prompt bubble with a check mark for a passed regression test.</desc>
   <defs>
     <linearGradient id="background" x1="23" y1="18" x2="142" y2="148" gradientUnits="userSpaceOnUse">

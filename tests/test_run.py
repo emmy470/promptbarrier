@@ -12,11 +12,11 @@ import pytest
 import yaml
 from typer.testing import CliRunner, Result
 
-from promptcanon import cli
-from promptcanon.assertions import AssertionResult
-from promptcanon.baseline.store import build_baseline, write_baseline
-from promptcanon.models import GateConfig
-from promptcanon.runner import evaluation, executor, providers
+from promptbarrier import cli
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.baseline.store import build_baseline, write_baseline
+from promptbarrier.models import GateConfig
+from promptbarrier.runner import evaluation, executor, providers
 
 
 def endpoint(name: str) -> dict[str, str]:
@@ -201,7 +201,7 @@ def test_run_reports_an_unresolved_schema_reference_as_config_error(
 def test_run_prioritizes_config_errors_over_other_execution_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, document: dict[str, Any]
 ) -> None:
-    key = "PROMPTCANON_TEST_RUN_MISSING_KEY"
+    key = "PROMPTBARRIER_TEST_RUN_MISSING_KEY"
     monkeypatch.delenv(key, raising=False)
     document["endpoints"][0]["api_key_env"] = key
     document["endpoints"].append(endpoint("rejected"))
@@ -255,7 +255,7 @@ def test_run_markdown_keeps_the_execution_error_and_exit_code(
     )
 
     assert result.exit_code == 3
-    assert result.stdout.startswith("## promptcanon 评测报告")
+    assert result.stdout.startswith("## promptbarrier 评测报告")
     assert "通过 0 · 失败 0 · 错误 1" in result.stdout
     assert "| candidate | order-summary | ERROR |" in result.stdout
     assert "HTTP 403" in result.stdout and "门禁退出码 `3`" in result.stdout
@@ -301,7 +301,7 @@ def test_run_uses_a_separate_judge_endpoint_after_filtering(
     score: float | None,
     error_kind: str | None,
 ) -> None:
-    key = "PROMPTCANON_TEST_RUN_REVIEW_KEY"
+    key = "PROMPTBARRIER_TEST_RUN_REVIEW_KEY"
     monkeypatch.setenv(key, "synthetic-review-key")
     monkeypatch.setattr(executor, "sleep", AsyncMock())
     judge_document["endpoints"][1]["api_key_env"] = key
@@ -508,7 +508,7 @@ def test_run_junit_records_gate_only_failures_and_warnings(
     assert result.exit_code == 1
     suite = fromstring(result.stdout)
     assert (suite.get("tests"), suite.get("failures"), suite.get("errors")) == ("2", "1", "0")
-    case = suite.find("testcase[@classname='promptcanon.gate']")
+    case = suite.find("testcase[@classname='promptbarrier.gate']")
     assert case is not None and "max_case_cost_usd" in (case.get("name") or "")
     assert case.find("failure") is not None
     assert "WARN baseline_missing" in (suite.findtext("system-out") or "")
