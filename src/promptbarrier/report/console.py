@@ -5,9 +5,9 @@ from collections.abc import Sequence
 from rich.console import Console
 from rich.text import Text
 
-from promptcanon.baseline.diff import GateResult
-from promptcanon.report.common import count_line, gate_lines, single_line, summarize
-from promptcanon.runner.evaluation import CaseResult
+from promptbarrier.baseline.diff import GateResult
+from promptbarrier.report.common import count_line, gate_lines, single_line, summarize
+from promptbarrier.runner.evaluation import CaseResult
 
 _STATUS_STYLES = {"PASS": "green", "FAIL": "bold red", "ERROR": "bold magenta", "WARN": "yellow"}
 

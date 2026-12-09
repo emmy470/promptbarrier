@@ -3,10 +3,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from promptcanon.assertions.contains import contains_text, excludes_text
-from promptcanon.assertions.exact import matches_exactly
-from promptcanon.assertions.regex import matches_regex
-from promptcanon.models import TextAssertion, TextAssertionType
+from promptbarrier.assertions.contains import contains_text, excludes_text
+from promptbarrier.assertions.exact import matches_exactly
+from promptbarrier.assertions.regex import matches_regex
+from promptbarrier.models import TextAssertion, TextAssertionType
 
 
 @dataclass(frozen=True, slots=True)

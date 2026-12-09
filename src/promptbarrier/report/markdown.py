@@ -2,9 +2,9 @@
 
 from collections.abc import Iterable, Iterator, Sequence
 
-from promptcanon.baseline.diff import GateResult
-from promptcanon.report.common import count_line, endpoint_rows, single_line
-from promptcanon.runner.evaluation import CaseResult
+from promptbarrier.baseline.diff import GateResult
+from promptbarrier.report.common import count_line, endpoint_rows, single_line
+from promptbarrier.runner.evaluation import CaseResult
 
 # Keep dynamic values as text inside table cells.
 _CELL_ESCAPE = str.maketrans({char: f"&#{ord(char)};" for char in "\\`*_[]<>|&~@#.:!"})
@@ -13,7 +13,7 @@ _CELL_ESCAPE = str.maketrans({char: f"&#{ord(char)};" for char in "\\`*_[]<>|&~@
 def render_markdown(
     results: Sequence[CaseResult], summary: dict[str, int], gate: GateResult | None
 ) -> str:
-    lines = ["## promptcanon 评测报告", "", count_line(summary).replace(" | ", " · ")]
+    lines = ["## promptbarrier 评测报告", "", count_line(summary).replace(" | ", " · ")]
     if gate is not None:
         lines.extend(("", f"门禁退出码 `{gate.exit_code}`"))
         if gate.endpoints:

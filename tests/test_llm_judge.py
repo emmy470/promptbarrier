@@ -1,8 +1,8 @@
 import pytest
 
-from promptcanon.models import JudgeAssertion
-from promptcanon.runner.llm_judge import evaluate_judge
-from promptcanon.runner.providers import ProviderResponseError
+from promptbarrier.models import JudgeAssertion
+from promptbarrier.runner.llm_judge import evaluate_judge
+from promptbarrier.runner.providers import ProviderResponseError
 
 
 @pytest.fixture

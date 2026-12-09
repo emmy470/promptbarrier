@@ -1,36 +1,46 @@
 <p align="center">
-  <img src="./assets/logo.svg" width="112" alt="promptcanon Logo">
+  <img src="https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/logo.svg" width="112" alt="promptbarrier Logo">
 </p>
 
-# promptcanon · 提示词与智能体回归门禁
+# promptbarrier · 提示词与智能体回归门禁
 
 **用 YAML 定义提示词和智能体的回归用例，在 GitHub PR 中检查输出质量、费用和延迟。**
 
-[![CI](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptcanon/actions/workflows/ci.yml?query=branch%3Amain)
+[![CI](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml?query=branch%3Amain)
+[![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](LICENSE)
+[![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](https://github.com/emmy470/promptbarrier/blob/main/LICENSE)
 
-[![合成客服工单中的邮箱处理指令变更后，PR 门禁从通过变为失败，恢复指令后再次通过。](assets/prompt-regression.gif)](https://github.com/emmy470/promptcanon/pull/20)
+[![合成客服工单中的邮箱处理指令变更后，PR 门禁从通过变为失败，恢复指令后再次通过。](https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/prompt-regression.gif)](https://github.com/emmy470/promptbarrier/pull/20)
 
-演示从同一个测试 PR 的三次 GitHub Actions 检查和提示词差异生成。评测使用合成工单和本机 mock 端点。[查看测试 PR](https://github.com/emmy470/promptcanon/pull/20)
+演示记录了项目更名前同一个测试 PR 的三次 GitHub Actions 检查。评测使用合成工单和本机 mock 端点。[查看测试 PR](https://github.com/emmy470/promptbarrier/pull/20)
 
 ## 安装
 
-安装 uv 后，从 GitHub 发布标签安装 CLI。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
+用 Python 3.11 或更新版本从 PyPI 安装 CLI。[PyPI 项目](https://pypi.org/project/promptbarrier/) · [pipx 安装说明](https://pipx.pypa.io/stable/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptcanon.git@v0.1.0"
+pipx install promptbarrier
+promptbarrier --version
 ```
 
-GitHub Release 也提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.1.0](https://github.com/emmy470/promptcanon/releases/tag/v0.1.0) · [平台与校验方法](docs/binaries.md)
+也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
+
+```shell
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.1.1"
+```
+
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.1.1](https://github.com/emmy470/promptbarrier/releases/tag/v0.1.1) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.1.1`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 快速开始
 
-克隆仓库后，用一条 uv 命令在本机运行客服摘要示例。四条工单覆盖物流回访、退款待审核、发票摘要隐私和缺少后续安排，mock 模式无需模型密钥。[客服摘要示例](examples/support-summary/README.md)
+克隆仓库后，用一条 uv 命令在本机运行客服摘要示例。四条工单覆盖物流回访、退款待审核、发票摘要隐私和缺少后续安排，mock 模式无需模型密钥。[客服摘要示例](https://github.com/emmy470/promptbarrier/tree/main/examples/support-summary)
 
 ```shell
-git clone https://github.com/emmy470/promptcanon.git
-cd promptcanon
+git clone https://github.com/emmy470/promptbarrier.git
+cd promptbarrier
 uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 ```
 
@@ -48,16 +58,16 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 
 | 命令 | 用途 |
 | --- | --- |
-| `promptcanon run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency` 和 `--format` |
-| `promptcanon baseline update --config gate.yaml --reason "说明"` | 全量评测并记录基线和更新原因 |
-| `promptcanon compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
-| `promptcanon --help` | 查看命令与参数 |
+| `promptbarrier run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency` 和 `--format` |
+| `promptbarrier baseline update --config gate.yaml --reason "说明"` | 全量评测并记录基线和更新原因 |
+| `promptbarrier compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
+| `promptbarrier --help` | 查看命令与参数 |
 
-报告支持终端文本、Markdown、JSON 和 JUnit。[运行与报告格式](docs/gate-config.md#运行)
+报告支持终端文本、Markdown、JSON 和 JUnit。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
 
 ## 配置示例
 
-将下方配置保存为 `gate.yaml`。示例使用 DeepSeek 的 OpenAI 兼容端点，将自备密钥设为 `MODEL_API_KEY` 后运行 `promptcanon run --config gate.yaml`。使用其他端点时可替换 `base_url` 和 `model`。[配置字段与断言](docs/gate-config.md) · [完整客服摘要配置](examples/support-summary/gate.yaml)
+将下方配置保存为 `gate.yaml`。示例使用 DeepSeek 的 OpenAI 兼容端点，将自备密钥设为 `MODEL_API_KEY` 后运行 `promptbarrier run --config gate.yaml`。使用其他端点时可替换 `base_url` 和 `model`。[配置字段与断言](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md) · [完整客服摘要配置](https://github.com/emmy470/promptbarrier/blob/main/examples/support-summary/gate.yaml)
 
 ```yaml
 version: 1
@@ -96,7 +106,7 @@ thresholds:
 
 ## CI 集成
 
-用 `promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将配置和 `gate.baseline.json` 提交到仓库，再在 Actions secrets 中设置 `MODEL_API_KEY`。把下方工作流保存到 `.github/workflows/prompt-regression.yml`。[Action 输入与权限](docs/github-action.md)
+用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将配置和 `gate.baseline.json` 提交到仓库，再在 Actions secrets 中设置 `MODEL_API_KEY`。把下方工作流保存到 `.github/workflows/prompt-regression.yml`。[GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier) · [Action 输入与权限](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ```yaml
 name: Prompt regression
@@ -114,7 +124,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptcanon@v0.1.0
+      - uses: emmy470/promptbarrier@v0.1.1
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -127,31 +137,31 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 
 ## 谁在用
 
-本仓库用四条合成客服工单验证自己的 GitHub Action。实验中的 mock 端点按提示词里的邮箱要求模拟发票摘要，同一次实验沿用相同的断言和门槛。[测试 PR #20](https://github.com/emmy470/promptcanon/pull/20)
+本仓库用四条合成客服工单验证自己的 GitHub Action。实验中的 mock 端点按提示词里的邮箱要求模拟发票摘要，同一次实验沿用相同的断言和门槛。[测试 PR #20](https://github.com/emmy470/promptbarrier/pull/20)
 
 | 提示词 | 加权通过率 | PR 检查 |
 | --- | ---: | --- |
-| 省略客户邮箱 | 100% | [通过，退出码 0](https://github.com/emmy470/promptcanon/actions/runs/48207218841) |
-| 改为保留客户邮箱 | 75% | [失败，`invoice-resend` 触发关键用例门禁](https://github.com/emmy470/promptcanon/actions/runs/48207376505) |
-| 恢复省略邮箱的指令 | 100% | [通过，退出码 0](https://github.com/emmy470/promptcanon/actions/runs/48207493500) |
+| 省略客户邮箱 | 100% | [通过，退出码 0](https://github.com/emmy470/promptbarrier/actions/runs/48207218841) |
+| 改为保留客户邮箱 | 75% | [失败，`invoice-resend` 触发关键用例门禁](https://github.com/emmy470/promptbarrier/actions/runs/48207376505) |
+| 恢复省略邮箱的指令 | 100% | [通过，退出码 0](https://github.com/emmy470/promptbarrier/actions/runs/48207493500) |
 
 ## 与其他方案的差异
 
 | 工具 | 适用任务 |
 | --- | --- |
-| `promptcanon` | 用 Python 工具和 YAML 在 PR 中执行提示词回归，对比端点基线并检查质量、费用和延迟 |
+| `promptbarrier` | 用 Python 工具和 YAML 在 PR 中执行提示词回归，对比端点基线并检查质量、费用和延迟 |
 | `pytest` | 编写 Python 单元测试和集成测试，用 fixture 管理测试依赖与状态 |
 | Promptfoo | 配置多种模型与断言，开展模型评测、对比和红队测试 |
 
-[与 Promptfoo 的详细对比](docs/faq.md#与-promptfoo-的差异) · [pytest 文档](https://docs.pytest.org/en/stable/) · [Promptfoo 文档](https://www.promptfoo.dev/docs/intro/)
+[与 Promptfoo 的详细对比](https://github.com/emmy470/promptbarrier/blob/main/docs/faq.md#与-promptfoo-的差异) · [pytest 文档](https://docs.pytest.org/en/stable/) · [Promptfoo 文档](https://www.promptfoo.dev/docs/intro/)
 
 ## 常见问题
 
 **一定需要模型密钥吗？** 本机 mock 和帮助命令可以直接运行。使用真实模型时，按端点的 `api_key_env` 提供密钥。
 
-**费用怎样估算？** 用被测端点返回的输入与输出 token 数和各自的千 token 单价估算。[计算公式与示例](docs/faq.md#费用怎么估算)
+**费用怎样估算？** 用被测端点返回的输入与输出 token 数和各自的千 token 单价估算。[计算公式与示例](https://github.com/emmy470/promptbarrier/blob/main/docs/faq.md#费用怎么估算)
 
-**怎样判断 CI 结果？** 退出码 `0` 表示通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。报告会保留具体用例状态和诊断。[退出码与筛选](docs/gate-config.md#运行)
+**怎样判断 CI 结果？** 退出码 `0` 表示通过，`1` 表示门禁失败，`2` 表示配置错误，`3` 表示执行错误。报告会保留具体用例状态和诊断。[退出码与筛选](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
 
 ## 路线图
 
@@ -159,12 +169,11 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] 基线对比、质量／费用／延迟门禁和四种报告格式
 - [x] GitHub Action 与 PR 报告、三平台独立程序
 - [x] 客服摘要示例和 GitHub 门禁演示
-- [ ] PyPI 与 GitHub Actions Marketplace 发布
 - [ ] Agent 多步流程评测与工具调用序列断言
 
 ## 许可、贡献与中文文档
 
-项目采用 MIT。[许可证](LICENSE) · [贡献指南](CONTRIBUTING.md) · [中文文档](docs/README.md) · [常见问题](docs/faq.md) · [CHANGELOG](CHANGELOG.md)
+项目采用 MIT。[许可证](https://github.com/emmy470/promptbarrier/blob/main/LICENSE) · [贡献指南](https://github.com/emmy470/promptbarrier/blob/main/CONTRIBUTING.md) · [中文文档](https://github.com/emmy470/promptbarrier/blob/main/docs) · [常见问题](https://github.com/emmy470/promptbarrier/blob/main/docs/faq.md) · [CHANGELOG](https://github.com/emmy470/promptbarrier/blob/main/CHANGELOG.md)
 
 ### 作者与致谢
 

@@ -4,10 +4,10 @@ import json
 
 from pydantic import BaseModel, ConfigDict
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.json_output import decode_json_output
-from promptcanon.models import CaseInput, JudgeAssertion, Message, UnitFraction
-from promptcanon.runner.providers import ProviderResponseError
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.json_output import decode_json_output
+from promptbarrier.models import CaseInput, JudgeAssertion, Message, UnitFraction
+from promptbarrier.runner.providers import ProviderResponseError
 
 _JUDGE_INSTRUCTIONS = (
     "按 rubric 评估 candidate_output 对 input_messages 的回答质量。"

@@ -4,9 +4,9 @@ import re
 from collections.abc import Sequence
 from xml.etree.ElementTree import Element, SubElement, tostring
 
-from promptcanon.baseline.diff import GateResult
-from promptcanon.report.common import gate_lines, issue_location
-from promptcanon.runner.evaluation import CaseResult
+from promptbarrier.baseline.diff import GateResult
+from promptbarrier.report.common import gate_lines, issue_location
+from promptbarrier.runner.evaluation import CaseResult
 
 _INVALID_XML_CHAR = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
@@ -17,16 +17,18 @@ def render_junit(
     violations = [issue for issue in gate.issues if issue.level == "fail"] if gate else []
     suite = Element(
         "testsuite",
-        name="promptcanon",
+        name="promptbarrier",
         tests=str(len(results) + len(violations)),
         failures=str(summary["fail"] + len(violations)),
         errors=str(summary["error"]),
     )
     properties = SubElement(suite, "properties")
     for status, count in summary.items():
-        SubElement(properties, "property", name=f"promptcanon.cases.{status}", value=str(count))
+        SubElement(properties, "property", name=f"promptbarrier.cases.{status}", value=str(count))
     if gate is not None:
-        SubElement(properties, "property", name="promptcanon.exit_code", value=str(gate.exit_code))
+        SubElement(
+            properties, "property", name="promptbarrier.exit_code", value=str(gate.exit_code)
+        )
 
     for result in results:
         execution = result.execution
@@ -46,7 +48,7 @@ def render_junit(
         case = SubElement(
             suite,
             "testcase",
-            classname="promptcanon.gate",
+            classname="promptbarrier.gate",
             name=_INVALID_XML_CHAR.sub("\ufffd", issue_location(issue)),
         )
         SubElement(case, "failure", message=_INVALID_XML_CHAR.sub("\ufffd", issue.message))

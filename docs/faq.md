@@ -2,15 +2,15 @@
 
 ## 与 Promptfoo 的差异
 
-两者均支持 YAML 配置、多模型评测和 GitHub CI。promptcanon 的工作流从仓库里的 `gate.yaml` 和 `gate.baseline.json` 出发，适合已经选定一批回归用例、希望在 PR 中直接看到端点和用例变化的团队。Promptfoo 适合把多种提示词、模型和输入组合成评测矩阵，也覆盖 RAG、智能体等更广的评测场景。[Promptfoo 快速开始](https://www.promptfoo.dev/docs/getting-started/)
+两者均支持 YAML 配置、多模型评测和 GitHub CI。promptbarrier 的工作流从仓库里的 `gate.yaml` 和 `gate.baseline.json` 出发，适合已经选定一批回归用例、希望在 PR 中直接看到端点和用例变化的团队。Promptfoo 适合把多种提示词、模型和输入组合成评测矩阵，也覆盖 RAG、智能体等更广的评测场景。[Promptfoo 快速开始](https://www.promptfoo.dev/docs/getting-started/)
 
-| 场景 | promptcanon | Promptfoo |
+| 场景 | promptbarrier | Promptfoo |
 | --- | --- | --- |
 | 配置与执行 | Python CLI 用 `gate.yaml` 声明 OpenAI 兼容端点、消息、断言和门槛 | 用 `promptfooconfig.yaml` 编排提示词、模型供应商和用例，`promptfoo eval` 运行评测矩阵 |
 | 费用与延迟 | 根据端点配置的单价估算单用例费用和端点总费用，可检查相对基线的总费用涨幅和本次 P95 延迟 | `cost` 断言依据供应商适配器返回的费用检查单次上限，`latency` 断言检查单次耗时 |
 | GitHub PR | `baseline update` 生成可提交的 JSON 基线并记录更新原因，Action 将本次结果与基线比较，写入 Job Summary 和同仓 PR 评论 | 官方 Action 可评测变更前后的提示词，在 PR 评论中附上对比链接。CI 可在评测失败或低于自定义通过率时阻断 |
 
-[promptcanon 门槛](gate-config.md#门槛) · [Promptfoo 确定性断言](https://www.promptfoo.dev/docs/configuration/expected-outputs/deterministic/) · [Promptfoo GitHub Action](https://www.promptfoo.dev/docs/integrations/github-action/) · [Promptfoo CI](https://www.promptfoo.dev/docs/integrations/ci-cd/)
+[promptbarrier 门槛](gate-config.md#门槛) · [Promptfoo 确定性断言](https://www.promptfoo.dev/docs/configuration/expected-outputs/deterministic/) · [Promptfoo GitHub Action](https://www.promptfoo.dev/docs/integrations/github-action/) · [Promptfoo CI](https://www.promptfoo.dev/docs/integrations/ci-cd/)
 
 ## 费用怎么估算
 
@@ -38,7 +38,7 @@ price_per_1k_output: 0.00120
 用下面的命令检查 JSON 报告。`results[].tokens` 显示被测回复的输入与输出用量，`gate.endpoints` 下对应端点的 `total_cost_usd` 显示总费用。本机客服摘要 mock 使用固定 token 用量和零单价，可用来确认报告字段。[本机 mock](../examples/support-summary/README.md#本机-mock)
 
 ```shell
-promptcanon run --config gate.yaml --format json
+promptbarrier run --config gate.yaml --format json
 ```
 
 ## 基线缺失时会怎样
@@ -46,7 +46,7 @@ promptcanon run --config gate.yaml --format json
 CLI 的 `run` 可在缺少基线时检查绝对门槛。GitHub Action 默认 `require_baseline: "true"`，缺少基线时返回配置错误 `2`。首次接入时运行下方命令并提交生成的基线，或在明确只需要绝对门槛时将 Action 输入设为 `"false"`。基线文件损坏时按配置错误处理。默认路径为 `gate.yaml` 同目录的 `gate.baseline.json`。[基线更新](gate-config.md#更新基线) · [Action 输入](github-action.md#输入)
 
 ```shell
-promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"
+promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 ```
 
 ## 按标签运行时检查哪些门槛

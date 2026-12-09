@@ -2,10 +2,10 @@ from urllib import request
 
 import pytest
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.assertions.json_schema import evaluate_json_schema
-from promptcanon.config import ConfigError
-from promptcanon.models import JsonSchemaAssertion
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.assertions.json_schema import evaluate_json_schema
+from promptbarrier.config import ConfigError
+from promptbarrier.models import JsonSchemaAssertion
 
 
 @pytest.fixture

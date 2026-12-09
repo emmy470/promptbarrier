@@ -4,13 +4,13 @@ import json
 from collections.abc import Sequence
 from enum import StrEnum
 
-from promptcanon.baseline.diff import GateResult
-from promptcanon.report.common import summarize
-from promptcanon.report.console import render_console
-from promptcanon.report.junit import render_junit
-from promptcanon.report.markdown import render_markdown
-from promptcanon.runner.evaluation import CaseResult
-from promptcanon.runner.executor import ExecutionResult
+from promptbarrier.baseline.diff import GateResult
+from promptbarrier.report.common import summarize
+from promptbarrier.report.console import render_console
+from promptbarrier.report.junit import render_junit
+from promptbarrier.report.markdown import render_markdown
+from promptbarrier.runner.evaluation import CaseResult
+from promptbarrier.runner.executor import ExecutionResult
 
 
 class OutputFormat(StrEnum):

@@ -5,9 +5,9 @@ import httpx
 import pytest
 from pydantic import AnyHttpUrl
 
-from promptcanon.config import ConfigError, load_config
-from promptcanon.models import Defaults, GateConfig
-from promptcanon.runner.providers import (
+from promptbarrier.config import ConfigError, load_config
+from promptbarrier.models import Defaults, GateConfig
+from promptbarrier.runner.providers import (
     Completion,
     ProviderError,
     ProviderHTTPError,
@@ -19,7 +19,7 @@ from promptcanon.runner.providers import (
 
 pytestmark = pytest.mark.asyncio
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
-KEY_ENV = "PROMPTCANON_TEST_MODEL_KEY"
+KEY_ENV = "PROMPTBARRIER_TEST_MODEL_KEY"
 
 
 @pytest.fixture

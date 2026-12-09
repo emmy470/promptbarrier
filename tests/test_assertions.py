@@ -3,10 +3,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from promptcanon.assertions import AssertionResult, evaluate_text
-from promptcanon.config import load_config
-from promptcanon.models import TextAssertion, TextAssertionType
-from promptcanon.runner.executor import execute
+from promptbarrier.assertions import AssertionResult, evaluate_text
+from promptbarrier.config import load_config
+from promptbarrier.models import TextAssertion, TextAssertionType
+from promptbarrier.runner.executor import execute
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 

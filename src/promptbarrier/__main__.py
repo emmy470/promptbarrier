@@ -1,4 +1,4 @@
-from promptcanon.cli import main
+from promptbarrier.cli import main
 
 if __name__ == "__main__":
     main()

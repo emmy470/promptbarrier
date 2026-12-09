@@ -7,8 +7,8 @@ from typing import Annotated
 import httpx
 from pydantic import BaseModel, Field, NonNegativeInt, ValidationError
 
-from promptcanon.config import ConfigError
-from promptcanon.models import CaseInput, Defaults, Endpoint
+from promptbarrier.config import ConfigError
+from promptbarrier.models import CaseInput, Defaults, Endpoint
 
 
 @dataclass(frozen=True, slots=True)

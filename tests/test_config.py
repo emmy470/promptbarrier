@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 import yaml
 
-from promptcanon.config import ConfigError, load_config
-from promptcanon.models import JsonSchemaAssertion, JudgeAssertion, TextAssertion
+from promptbarrier.config import ConfigError, load_config
+from promptbarrier.models import JsonSchemaAssertion, JudgeAssertion, TextAssertion
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 

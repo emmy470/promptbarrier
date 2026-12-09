@@ -1,13 +1,16 @@
 # CHANGELOG
 
-## 未发布
+## v0.1.1 · 2026-12-09
 
+- 项目更名为 `promptbarrier`。CLI、Python 导入名和独立程序使用新名称。GitHub Action 的引用更新为 `emmy470/promptbarrier@v0.1.1`，首次重跑可更新旧版生成的 PR 评论。
+- 新版可读取原有的 `gate.yaml` 和 v1 基线。已使用客服示例密钥的用户可把环境变量更新为 `PROMPTBARRIER_SUPPORT_API_KEY`，或在配置中指定原变量名。
+- JUnit 报告的套件、类名和自定义属性使用 `promptbarrier`。如有按名称筛选报告的下游脚本，请同步更新该前缀。
 - 完善 README 的安装、客服摘要快速开始、配置和 Action 接入说明，加入提示词变更触发 PR 门禁并在修复后恢复通过的实跑 GIF。
-- 增加中文文档导航与 FAQ，说明和 Promptfoo 的工作流差异、费用估算、基线及 CI 排查。[常见问题](docs/faq.md)
+- 增加中文文档导航与 FAQ，说明和 Promptfoo 的工作流差异、费用估算、基线及 CI 排查。[常见问题](https://github.com/emmy470/promptbarrier/blob/v0.1.1/docs/faq.md)
 
 ## v0.1.0 · 2026-12-08
 
-首次 GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序。解压即可运行。各平台归档可用 `SHA256SUMS.txt` 校验。[下载与使用](https://github.com/emmy470/promptcanon/blob/v0.1.0/docs/binaries.md)
+首次 GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序。解压即可运行。各平台归档可用 `SHA256SUMS.txt` 校验。[下载与使用](https://github.com/emmy470/promptbarrier/blob/v0.1.0/docs/binaries.md)
 
 - 初始化 Python 包、`promptcanon` 与 `python -m promptcanon` 入口，提供帮助和版本查询。
 - 添加依赖锁文件、测试及 GitHub Actions 构建与安装检查。

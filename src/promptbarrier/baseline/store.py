@@ -13,9 +13,9 @@ from tempfile import NamedTemporaryFile
 
 from pydantic import ValidationError
 
-from promptcanon.config import ConfigError, format_validation_issue
-from promptcanon.json_output import decode_json_output
-from promptcanon.models import (
+from promptbarrier.config import ConfigError, format_validation_issue
+from promptbarrier.json_output import decode_json_output
+from promptbarrier.models import (
     Baseline,
     BaselineCase,
     BaselineEndpoint,
@@ -24,7 +24,7 @@ from promptcanon.models import (
     Endpoint,
     GateConfig,
 )
-from promptcanon.runner.evaluation import CaseResult
+from promptbarrier.runner.evaluation import CaseResult
 
 _DEFAULT_BASELINE = "gate.baseline.json"
 

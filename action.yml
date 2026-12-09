@@ -1,6 +1,9 @@
-name: promptcanon
+name: promptbarrier
 description: Run prompt regression gates and publish the evaluation report to GitHub Actions and pull requests.
 author: emmy470
+branding:
+  icon: check-circle
+  color: blue
 
 inputs:
   config:
@@ -38,12 +41,12 @@ runs:
       id: evaluate
       shell: bash
       env:
-        PROMPTCANON_CONFIG: ${{ inputs.config }}
-        PROMPTCANON_ENDPOINTS: ${{ inputs.endpoints }}
-        PROMPTCANON_REQUIRE_BASELINE: ${{ inputs.require_baseline }}
+        PROMPTBARRIER_CONFIG: ${{ inputs.config }}
+        PROMPTBARRIER_ENDPOINTS: ${{ inputs.endpoints }}
+        PROMPTBARRIER_REQUIRE_BASELINE: ${{ inputs.require_baseline }}
       run: |
         uv run --project "$GITHUB_ACTION_PATH" --isolated --locked --no-dev \
-          python -I -m promptcanon.integrations.github_action
+          python -I -m promptbarrier.integrations.github_action
 
     - name: Publish pull request report
       if: >-
@@ -51,35 +54,37 @@ runs:
         && github.event.pull_request.head.repo.full_name == github.repository }}
       uses: actions/github-script@v8
       env:
-        PROMPTCANON_SUMMARY: ${{ steps.evaluate.outputs.summary-path }}
+        PROMPTBARRIER_SUMMARY: ${{ steps.evaluate.outputs.summary-path }}
       with:
         script: |
           const { readFileSync } = require('node:fs');
-          const marker = '<!-- promptcanon-report -->\n';
-          const body = marker + readFileSync(process.env.PROMPTCANON_SUMMARY, 'utf8');
+          const marker = '<!-- promptbarrier-report -->\n';
+          const reportMarkers = [marker, '<!-- promptcanon-report -->\n'];
+          const body = marker + readFileSync(process.env.PROMPTBARRIER_SUMMARY, 'utf8');
           const target = { ...context.repo, issue_number: context.payload.pull_request.number };
           const { listComments, updateComment, createComment } = github.rest.issues;
 
           try {
             for await (const page of github.paginate.iterator(listComments, { ...target, per_page: 100 })) {
               const report = page.data.find(comment =>
-                comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker)
+                comment.user?.login === 'github-actions[bot]' &&
+                reportMarkers.some(value => comment.body?.startsWith(value))
               );
               if (report) {
                 await updateComment({ ...context.repo, comment_id: report.id, body });
-                core.info(`Updated promptcanon comment ${report.id}.`);
+                core.info(`Updated promptbarrier comment ${report.id}.`);
                 return;
               }
             }
             const { data: report } = await createComment({ ...target, body });
-            core.info(`Created promptcanon comment ${report.id}.`);
+            core.info(`Created promptbarrier comment ${report.id}.`);
           } catch (error) {
-            core.warning(`Could not publish promptcanon comment (HTTP ${error.status ?? 'unknown'}).`);
+            core.warning(`Could not publish promptbarrier comment (HTTP ${error.status ?? 'unknown'}).`);
           }
 
     - name: Enforce evaluation result
       if: ${{ !cancelled() && steps.evaluate.outputs.exit-code != '' }}
       shell: bash
       env:
-        PROMPTCANON_EXIT_CODE: ${{ steps.evaluate.outputs.exit-code }}
-      run: exit "$PROMPTCANON_EXIT_CODE"
+        PROMPTBARRIER_EXIT_CODE: ${{ steps.evaluate.outputs.exit-code }}
+      run: exit "$PROMPTBARRIER_EXIT_CODE"

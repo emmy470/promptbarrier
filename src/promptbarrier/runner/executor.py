@@ -10,9 +10,9 @@ from typing import Literal
 
 import httpx
 
-from promptcanon.config import ConfigError
-from promptcanon.models import CaseInput, Defaults, Endpoint, GateConfig
-from promptcanon.runner.providers import (
+from promptbarrier.config import ConfigError
+from promptbarrier.models import CaseInput, Defaults, Endpoint, GateConfig
+from promptbarrier.runner.providers import (
     Completion,
     ProviderHTTPError,
     ProviderResponseError,

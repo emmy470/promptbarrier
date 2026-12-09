@@ -6,7 +6,7 @@
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync mypy
-uv run --no-sync pytest --cov=promptcanon
+uv run --no-sync pytest --cov=promptbarrier
 uv build --no-sources
 ```
 

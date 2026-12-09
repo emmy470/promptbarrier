@@ -7,13 +7,13 @@ import httpx
 import pytest
 import yaml
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.baseline.store import baseline_path, build_baseline, write_baseline
-from promptcanon.config import load_config
-from promptcanon.integrations import github_action
-from promptcanon.runner.evaluation import CaseResult
-from promptcanon.runner.executor import ExecutionResult
-from promptcanon.runner.providers import Completion
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.baseline.store import baseline_path, build_baseline, write_baseline
+from promptbarrier.config import load_config
+from promptbarrier.integrations import github_action
+from promptbarrier.runner.evaluation import CaseResult
+from promptbarrier.runner.executor import ExecutionResult
+from promptbarrier.runner.providers import Completion
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 
@@ -23,9 +23,9 @@ def action_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path,
     config, output, summary = (tmp_path / name for name in ("gate.yaml", "output", "summary"))
     config.write_bytes(EXAMPLE.read_bytes())
     for name, value in {
-        "PROMPTCANON_CONFIG": str(config),
-        "PROMPTCANON_ENDPOINTS": "",
-        "PROMPTCANON_REQUIRE_BASELINE": "false",
+        "PROMPTBARRIER_CONFIG": str(config),
+        "PROMPTBARRIER_ENDPOINTS": "",
+        "PROMPTBARRIER_REQUIRE_BASELINE": "false",
         "GITHUB_OUTPUT": str(output),
         "GITHUB_STEP_SUMMARY": str(summary),
         "RUNNER_TEMP": str(tmp_path),
@@ -124,8 +124,8 @@ def test_action_reports_invalid_inputs_without_requesting_endpoint(
     diagnostic: str,
 ) -> None:
     _, output, summary = action_paths
-    monkeypatch.setenv("PROMPTCANON_ENDPOINTS", endpoints)
-    monkeypatch.setenv("PROMPTCANON_REQUIRE_BASELINE", required)
+    monkeypatch.setenv("PROMPTBARRIER_ENDPOINTS", endpoints)
+    monkeypatch.setenv("PROMPTBARRIER_REQUIRE_BASELINE", required)
     mock_http(monkeypatch, lambda _: pytest.fail("评测参数无效时不应发起 HTTP 请求"))
 
     github_action.main()
@@ -166,8 +166,8 @@ def test_action_compares_selected_endpoints_and_can_use_an_unselected_judge(
         ],
     )
     write_baseline(baseline_path(config_file, config), previous)
-    monkeypatch.setenv("PROMPTCANON_ENDPOINTS", '["reference", "candidate"]')
-    monkeypatch.setenv("PROMPTCANON_REQUIRE_BASELINE", "true")
+    monkeypatch.setenv("PROMPTBARRIER_ENDPOINTS", '["reference", "candidate"]')
+    monkeypatch.setenv("PROMPTBARRIER_REQUIRE_BASELINE", "true")
     called_models = []
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -193,7 +193,7 @@ def test_long_report_keeps_complete_utf8_rows_and_full_file(
     _, output, summary = action_paths
     row = "| 评测端点 | 用例 | PASS |\n"
     report = "通过 5000 · 失败 0 · 错误 0\n\n" + row * 5000
-    monkeypatch.setenv("PROMPTCANON_REQUIRE_BASELINE", "true")
+    monkeypatch.setenv("PROMPTBARRIER_REQUIRE_BASELINE", "true")
     monkeypatch.setattr(
         github_action, "render_results", lambda *args, **kwargs: report.rstrip("\n")
     )

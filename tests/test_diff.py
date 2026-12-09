@@ -4,14 +4,14 @@ from typing import Literal
 
 import pytest
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.baseline.diff import compare_baselines, evaluate_gate
-from promptcanon.baseline.store import build_baseline
-from promptcanon.config import load_config
-from promptcanon.models import Case, GateConfig, Thresholds
-from promptcanon.runner.evaluation import CaseResult
-from promptcanon.runner.executor import ExecutionError, ExecutionResult
-from promptcanon.runner.providers import Completion
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.baseline.diff import compare_baselines, evaluate_gate
+from promptbarrier.baseline.store import build_baseline
+from promptbarrier.config import load_config
+from promptbarrier.models import Case, GateConfig, Thresholds
+from promptbarrier.runner.evaluation import CaseResult
+from promptbarrier.runner.executor import ExecutionError, ExecutionResult
+from promptbarrier.runner.providers import Completion
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 

@@ -6,10 +6,10 @@ from typing import Literal
 
 import httpx
 
-from promptcanon.assertions import AssertionResult, evaluate_text
-from promptcanon.assertions.json_schema import evaluate_json_schema
-from promptcanon.config import ConfigError
-from promptcanon.models import (
+from promptbarrier.assertions import AssertionResult, evaluate_text
+from promptbarrier.assertions.json_schema import evaluate_json_schema
+from promptbarrier.config import ConfigError
+from promptbarrier.models import (
     Case,
     Endpoint,
     GateConfig,
@@ -17,14 +17,14 @@ from promptcanon.models import (
     JudgeAssertion,
     TextAssertion,
 )
-from promptcanon.runner.executor import (
+from promptbarrier.runner.executor import (
     CompletionRequest,
     ExecutionError,
     ExecutionResult,
     execute_requests,
 )
-from promptcanon.runner.llm_judge import evaluate_judge, judge_input
-from promptcanon.runner.providers import ProviderResponseError
+from promptbarrier.runner.llm_judge import evaluate_judge, judge_input
+from promptbarrier.runner.providers import ProviderResponseError
 
 
 @dataclass(frozen=True, slots=True)

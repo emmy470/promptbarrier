@@ -8,11 +8,11 @@ from tempfile import mkdtemp
 
 from httpx import AsyncClient
 
-from promptcanon.baseline.diff import GateIssue, GateResult, evaluate_gate
-from promptcanon.baseline.store import baseline_path, load_baseline
-from promptcanon.config import ConfigError, load_config
-from promptcanon.report import OutputFormat, render_results
-from promptcanon.runner.evaluation import evaluate
+from promptbarrier.baseline.diff import GateIssue, GateResult, evaluate_gate
+from promptbarrier.baseline.store import baseline_path, load_baseline
+from promptbarrier.config import ConfigError, load_config
+from promptbarrier.report import OutputFormat, render_results
+from promptbarrier.runner.evaluation import evaluate
 
 _SUMMARY_LIMIT = 60_000
 
@@ -20,12 +20,12 @@ _SUMMARY_LIMIT = 60_000
 def main() -> None:
     report, exit_code = asyncio.run(
         _run(
-            Path(os.environ["PROMPTCANON_CONFIG"]),
-            os.environ["PROMPTCANON_ENDPOINTS"],
-            os.environ["PROMPTCANON_REQUIRE_BASELINE"],
+            Path(os.environ["PROMPTBARRIER_CONFIG"]),
+            os.environ["PROMPTBARRIER_ENDPOINTS"],
+            os.environ["PROMPTBARRIER_REQUIRE_BASELINE"],
         )
     )
-    target = Path(mkdtemp(prefix="promptcanon-", dir=os.environ["RUNNER_TEMP"]))
+    target = Path(mkdtemp(prefix="promptbarrier-", dir=os.environ["RUNNER_TEMP"]))
     report_path = target / "report.md"
     report_path.write_text(report, encoding="utf-8", newline="\n")
 

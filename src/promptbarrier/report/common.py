@@ -4,8 +4,8 @@ import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
 
-from promptcanon.baseline.diff import EndpointDiff, EndpointMetrics, GateIssue, GateResult
-from promptcanon.runner.evaluation import CaseResult
+from promptbarrier.baseline.diff import EndpointDiff, EndpointMetrics, GateIssue, GateResult
+from promptbarrier.runner.evaluation import CaseResult
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 

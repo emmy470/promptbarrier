@@ -9,16 +9,16 @@ import httpx
 import pytest
 from rich.console import Console
 
-from promptcanon.assertions import AssertionResult
-from promptcanon.baseline.diff import evaluate_gate
-from promptcanon.baseline.store import build_baseline
-from promptcanon.config import load_config
-from promptcanon.report import OutputFormat, render_results
-from promptcanon.report.common import summarize
-from promptcanon.report.console import render_console
-from promptcanon.runner.evaluation import CaseResult, evaluate
-from promptcanon.runner.executor import ExecutionResult
-from promptcanon.runner.providers import Completion
+from promptbarrier.assertions import AssertionResult
+from promptbarrier.baseline.diff import evaluate_gate
+from promptbarrier.baseline.store import build_baseline
+from promptbarrier.config import load_config
+from promptbarrier.report import OutputFormat, render_results
+from promptbarrier.report.common import summarize
+from promptbarrier.report.console import render_console
+from promptbarrier.runner.evaluation import CaseResult, evaluate
+from promptbarrier.runner.executor import ExecutionResult
+from promptbarrier.runner.providers import Completion
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "gate.yaml"
 
@@ -98,10 +98,10 @@ async def test_one_evaluation_renders_consistent_reports_in_all_formats() -> Non
         item.get("name"): item.get("value") for item in suite.findall("properties/property")
     }
     assert properties == {
-        "promptcanon.cases.pass": "1",
-        "promptcanon.cases.fail": "1",
-        "promptcanon.cases.error": "0",
-        "promptcanon.exit_code": "1",
+        "promptbarrier.cases.pass": "1",
+        "promptbarrier.cases.fail": "1",
+        "promptbarrier.cases.error": "0",
+        "promptbarrier.exit_code": "1",
     }
     failed, passed = suite.findall(f"testcase[@classname='{endpoint.name}']")
     assert failed.get("name") == first.id and failed.find("failure") is not None
