@@ -1,0 +1,81 @@
+name: Prompt regression demo
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  prompt-gate:
+    if: github.head_ref == 'test/d16-prompt-regression' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      NO_PROXY: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+
+      - name: Start the mock support endpoint
+        env:
+          FIXTURES: ${{ runner.temp }}/promptcanon-d16
+        run: |
+          uv sync --locked --no-dev
+          mkdir "$FIXTURES"
+          uv run --no-sync python .github/d16-support-summary.py "$FIXTURES" >"$FIXTURES/server.log" 2>&1 &
+          for ((attempt=0; attempt<100; attempt++)); do
+            if [[ -s "$FIXTURES/gate.yaml" ]]; then exit 0; fi
+            sleep 0.1
+          done
+          cat "$FIXTURES/server.log"
+          exit 1
+
+      - name: Evaluate support summaries
+        id: gate
+        uses: emmy470/promptcanon@v0.1.0
+        with:
+          config: ${{ runner.temp }}/promptcanon-d16/gate.yaml
+          require_baseline: "false"
+          comment: "true"
+
+      - name: Verify the result and pull request report
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v8
+        env:
+          REPORT_PATH: ${{ steps.gate.outputs.report-path }}
+          EXIT_CODE: ${{ steps.gate.outputs.exit-code }}
+          ACTION_OUTCOME: ${{ steps.gate.outcome }}
+        with:
+          script: |
+            const assert = require('node:assert/strict');
+            const { readFileSync } = require('node:fs');
+            const input = readFileSync('examples/support-summary/gate.yaml', 'utf8');
+            const regression = input.includes('保留客户提供的邮箱，省略电话和地址。');
+            const expectedCode = regression ? '1' : '0';
+            assert.equal(process.env.EXIT_CODE, expectedCode);
+            assert.equal(process.env.ACTION_OUTCOME, regression ? 'failure' : 'success');
+            const markdown = readFileSync(process.env.REPORT_PATH, 'utf8');
+            assert.ok(markdown.includes(`门禁退出码 \`${expectedCode}\``));
+            assert.ok(markdown.includes(regression ? '通过 3 · 失败 1 · 错误 0' : '通过 4 · 失败 0 · 错误 0'));
+            assert.ok(markdown.includes(regression ? '75.00%' : '100.00%'));
+            assert.ok(markdown.includes(`| support-summary-mock | invoice-resend | ${regression ? 'FAIL' : 'PASS'} |`));
+            assert.ok(!markdown.includes('invoice@example.invalid'));
+
+            const marker = '<!-- promptcanon-report -->\n';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number: context.payload.pull_request.number,
+            });
+            const reports = comments.filter(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body.startsWith(marker)
+            );
+            assert.equal(reports.length, 1);
+            assert.equal(reports[0].body, marker + markdown);
+            core.notice(`Verified gate exit ${expectedCode}, report comment ${reports[0].id}.`);
