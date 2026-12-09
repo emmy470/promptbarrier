@@ -11,7 +11,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](https://github.com/emmy470/promptbarrier/blob/main/LICENSE)
 
-[![合成客服工单中的邮箱处理指令变更后，PR 门禁从通过变为失败，恢复指令后再次通过。](https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/prompt-regression.gif)](https://github.com/emmy470/promptbarrier/pull/20)
+[![合成客服工单中的邮箱处理指令变更后，PR 门禁从通过变为失败，恢复指令后再次通过。](https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/promptbarrier-demo.gif)](https://github.com/emmy470/promptbarrier/pull/20)
 
 演示记录了项目更名前同一个测试 PR 的三次 GitHub Actions 检查。评测使用合成工单和本机 mock 端点。[查看测试 PR](https://github.com/emmy470/promptbarrier/pull/20)
 
