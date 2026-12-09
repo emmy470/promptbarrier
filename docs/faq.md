@@ -1,0 +1,69 @@
+# 常见问题
+
+## 与 Promptfoo 的差异
+
+两者均支持 YAML 配置、多模型评测和 GitHub CI。promptcanon 的工作流从仓库里的 `gate.yaml` 和 `gate.baseline.json` 出发，适合已经选定一批回归用例、希望在 PR 中直接看到端点和用例变化的团队。Promptfoo 适合把多种提示词、模型和输入组合成评测矩阵，也覆盖 RAG、智能体等更广的评测场景。[Promptfoo 快速开始](https://www.promptfoo.dev/docs/getting-started/)
+
+| 场景 | promptcanon | Promptfoo |
+| --- | --- | --- |
+| 配置与执行 | Python CLI 用 `gate.yaml` 声明 OpenAI 兼容端点、消息、断言和门槛 | 用 `promptfooconfig.yaml` 编排提示词、模型供应商和用例，`promptfoo eval` 运行评测矩阵 |
+| 费用与延迟 | 根据端点配置的单价估算单用例费用和端点总费用，可检查相对基线的总费用涨幅和本次 P95 延迟 | `cost` 断言依据供应商适配器返回的费用检查单次上限，`latency` 断言检查单次耗时 |
+| GitHub PR | `baseline update` 生成可提交的 JSON 基线并记录更新原因，Action 将本次结果与基线比较，写入 Job Summary 和同仓 PR 评论 | 官方 Action 可评测变更前后的提示词，在 PR 评论中附上对比链接。CI 可在评测失败或低于自定义通过率时阻断 |
+
+[promptcanon 门槛](gate-config.md#门槛) · [Promptfoo 确定性断言](https://www.promptfoo.dev/docs/configuration/expected-outputs/deterministic/) · [Promptfoo GitHub Action](https://www.promptfoo.dev/docs/integrations/github-action/) · [Promptfoo CI](https://www.promptfoo.dev/docs/integrations/ci-cd/)
+
+## 费用怎么估算
+
+在 `gate.yaml` 对应的 `endpoints` 条目里填写 `price_per_1k_input` 和 `price_per_1k_output`，单位均为 USD／千 token。如果供应商标价以百万 token 为单位，将数值除以 1,000 再填写。用量取自被测端点最终成功回复的 `usage.prompt_tokens` 和 `usage.completion_tokens`。[端点配置](gate-config.md#端点与用例)
+
+```text
+单用例费用（USD）=（输入 token 数 × 输入千 token 单价 + 输出 token 数 × 输出千 token 单价）÷ 1,000
+```
+
+以输入 1,200 token、输出 300 token 为例，使用以下合成单价时，估算费用为 `(1200 × 0.00030 + 300 × 0.00120) ÷ 1000 = 0.000720 USD`。
+
+```yaml
+price_per_1k_input: 0.00030
+price_per_1k_output: 0.00120
+```
+
+端点总费用先累加各用例的原始估算值，再四舍五入到小数点后六位。基线里的单用例金额也单独四舍五入到六位。评审请求的用量另列在 JSON 报告的 `results[].judge.tokens`。实际账单以服务商为准，模型评审、重试中的其他请求和分档计价需另行核对。[基线字段](gate-config.md#基线文件)
+
+当 `thresholds.max_case_cost_usd` 为 `0.001` 时，单用例费用等于或低于 `0.001 USD` 即通过。`thresholds.max_total_cost_increase_pct` 按端点比较整批用例的总费用。若基线为 `0.000600 USD`，本次为 `0.000720 USD`，涨幅正好为 20%，上限设为 `20` 时通过。基线与本次费用均为零时涨幅为 0%，基线为零而本次为正时触发已配置的涨幅门槛。[门槛范围与单位](gate-config.md#门槛)
+
+## 为什么费用显示为未知
+
+用例缺少任一 token 计数或单价时，该用例和对应端点总费用均为 `null`。此时已配置但无法评估的费用门槛会告警，其他可评估的门槛照常检查。[门槛规则](gate-config.md#门槛)
+
+用下面的命令检查 JSON 报告。`results[].tokens` 显示被测回复的输入与输出用量，`gate.endpoints` 下对应端点的 `total_cost_usd` 显示总费用。本机客服摘要 mock 使用固定 token 用量和零单价，可用来确认报告字段。[本机 mock](../examples/support-summary/README.md#本机-mock)
+
+```shell
+promptcanon run --config gate.yaml --format json
+```
+
+## 基线缺失时会怎样
+
+CLI 的 `run` 可在缺少基线时检查绝对门槛。GitHub Action 默认 `require_baseline: "true"`，缺少基线时返回配置错误 `2`。首次接入时运行下方命令并提交生成的基线，或在明确只需要绝对门槛时将 Action 输入设为 `"false"`。基线文件损坏时按配置错误处理。默认路径为 `gate.yaml` 同目录的 `gate.baseline.json`。[基线更新](gate-config.md#更新基线) · [Action 输入](github-action.md#输入)
+
+```shell
+promptcanon baseline update --config gate.yaml --reason "建立 CI 基线"
+```
+
+## 按标签运行时检查哪些门槛
+
+`--tag` 选中部分用例时，通过率、P95 延迟、单用例费用和关键用例规则按本次选择检查。仍按用例 ID 对比各入选用例，端点的汇总差值和总费用涨幅留到全量运行时检查。[运行参数](gate-config.md#运行)
+
+## CI 失败怎么排查
+
+查看 Actions 的 Job Summary，按门禁退出码定位问题。[Action 报告和检查结果](github-action.md#报告和检查结果)
+
+| 退出码 | 结果 | 查看哪里 |
+| --- | --- | --- |
+| `0` | 门禁通过 | 有告警时查看门槛诊断 |
+| `1` | 门槛触发 | 检查失败用例及触发的门槛 |
+| `2` | 配置错误 | 检查配置路径、YAML 字段或基线文件 |
+| `3` | 执行错误 | 检查出错用例的 HTTP 状态、超时或响应格式诊断 |
+
+## 为什么看不到 PR 评论
+
+Job Summary 随评测生成。同仓 PR 启用 `comment: "true"` 并提供 `pull-requests: write` 权限时，Action 会创建或更新报告评论。如果步骤日志提示评论发布失败，查看 Job Summary 并核对工作流令牌权限。fork PR 可用合成端点运行只读工作流，结果在 Job Summary 中查看。[Action 输入与权限](github-action.md#输入)
