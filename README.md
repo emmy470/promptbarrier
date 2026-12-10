@@ -27,14 +27,22 @@ promptbarrier --version
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.2.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.3.0"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.2.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.2.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.3.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.3.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.2.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.3.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 快速开始
+
+如果仓库已有提示词文件，可以从 `prompts/` 生成用例骨架。
+
+```shell
+promptbarrier init --prompt-dir prompts --output gate.yaml
+```
+
+补齐端点、变量测试值和断言后，首次运行 `promptbarrier run`。要复跑从已有文件到首次 CI 通过的全过程，可使用无需密钥的合成示例。[初始化与首次 CI 示例](examples/init-from-prompts/README.md)
 
 克隆仓库后，用一条 uv 命令在本机运行客服摘要示例。四条工单覆盖物流回访、退款待审核、发票摘要隐私和缺少后续安排，mock 模式无需模型密钥。[客服摘要示例](https://github.com/emmy470/promptbarrier/tree/main/examples/support-summary)
 
@@ -64,6 +72,7 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 
 | 命令 | 用途 |
 | --- | --- |
+| `promptbarrier init --prompt-dir prompts --output gate.yaml` | 扫描已有提示词文件，列出变量并生成用例骨架 |
 | `promptbarrier run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency` 和 `--format` |
 | `promptbarrier baseline update --config gate.yaml --reason "说明"` | 全量评测并记录基线和更新原因 |
 | `promptbarrier compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
@@ -130,7 +139,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.2.0
+      - uses: emmy470/promptbarrier@v0.3.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -176,7 +185,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] GitHub Action 与 PR 报告、三平台独立程序
 - [x] 客服摘要示例和 GitHub 门禁演示
 - [x] Agent 多步流程评测、mock 工具与工具调用序列断言
-- [ ] 从现有提示词文件生成用例骨架
+- [x] 从现有提示词文件生成用例骨架
 
 ## 许可、贡献与中文文档
 

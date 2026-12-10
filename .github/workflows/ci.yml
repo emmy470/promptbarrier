@@ -45,6 +45,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --version
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" init --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" baseline update --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" compare --help
@@ -53,3 +54,7 @@ jobs:
       - name: Configuration smoke test
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -c "from promptbarrier.config import load_config; load_config('examples/gate.yaml')"
+
+      - name: Initialize prompts and verify the first CI gate
+        run: |
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" examples/init-from-prompts/run_mock.py

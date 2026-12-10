@@ -14,6 +14,14 @@ except ConfigError as error:
 
 `load_config()` 默认读取当前目录的 `gate.yaml`，支持 UTF-8 文件及可选的 BOM。字段错误使用 `cases[0].assert.value` 这样的路径，列表索引从 0 开始。YAML 格式错误和重复键报告行、列。[合成配置](../examples/gate.yaml)
 
+## 从已有提示词生成配置
+
+`promptbarrier init` 默认从 `prompts/` 生成 `gate.yaml`。使用 `--prompt-dir DIR` 和 `--output FILE` 可指定路径。命令保留已有的输出文件，输出路径的父目录须存在。
+
+扫描递归进入子目录，读取非空的 UTF-8 `.md`、`.txt` 和 `.prompt` 文件，支持 BOM 及大写扩展名，并跳过扫描目录内的符号链接与 Windows 目录联接。每个文件按相对路径排序并生成一条用例，路径含扩展名并用 `/` 分隔，作为用例 ID。原文复制到 `input.messages[0].content`，默认角色为 `user`。修改源提示词后，将改动同步到对应的用例文本。
+
+简单占位符 `{{ name }}` 的名称可以使用 ASCII 字母、数字和下划线，首字符为字母或下划线。变量去重后按首次出现的顺序写入 `description`。以 `\{{` 开头的文本及复杂模板表达式保留原文。请在生成的消息中填写测试值，并设置模型端点和每条 `assert`。骨架中的 `model` 和 `assert.value` 为 `null`，配置校验会在向端点发送请求前指出待填字段。[完整接入示例](../examples/init-from-prompts/README.md)
+
 ## 顶层字段
 
 | 字段 | 约束与默认值 |

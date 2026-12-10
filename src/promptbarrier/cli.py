@@ -18,6 +18,7 @@ from promptbarrier.models import Baseline, GateConfig
 from promptbarrier.report import OutputFormat, render_results
 from promptbarrier.report.console import print_console
 from promptbarrier.runner.evaluation import CaseResult, evaluate, evaluation_error_code
+from promptbarrier.scaffold import init_config
 
 app = typer.Typer(
     help="Prompt 和 Agent 的行为回归测试。",
@@ -35,6 +36,24 @@ def cli(
     if version:
         typer.echo(f"promptbarrier {installed_version('promptbarrier')}")
         raise typer.Exit()
+
+
+@app.command()
+def init(
+    prompt_dir: Annotated[
+        Path, typer.Option("--prompt-dir", help="包含现有提示词文件的目录，递归扫描。")
+    ] = Path("prompts"),
+    output: Annotated[Path, typer.Option("--output", help="新建 YAML 骨架的路径。")] = Path(
+        "gate.yaml"
+    ),
+) -> None:
+    """扫描提示词目录、提取变量并生成回归用例骨架。"""
+    try:
+        count = init_config(prompt_dir, output)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from None
+    typer.echo(f"已生成 {output}，共 {count} 条用例。请填写模型、变量测试值和断言。")
 
 
 @app.command()

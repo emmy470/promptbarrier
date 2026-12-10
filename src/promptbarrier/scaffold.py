@@ -1,0 +1,117 @@
+"""Generate a version 1 gate skeleton from local prompt files."""
+
+import re
+import stat
+from contextlib import suppress
+from pathlib import Path
+
+import yaml
+from yaml.nodes import ScalarNode
+
+from promptbarrier.config import ConfigError
+
+_PROMPT_SUFFIXES = {".md", ".txt", ".prompt"}
+_VARIABLE = re.compile(r"(?<![\\{])\{\{[ \t]*([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\}\}(?!\})")
+_JUNCTION_TAG = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+_HEADER = (
+    "# 填写模型端点，并在 messages 中把变量替换为测试值。\n"
+    "# 为每条用例填写断言后，执行 promptbarrier run。\n"
+)
+
+
+class _PromptText(str):
+    pass
+
+
+class _GateDumper(yaml.SafeDumper):
+    pass
+
+
+def _represent_prompt(dumper: yaml.SafeDumper, value: str) -> ScalarNode:
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style="|")
+
+
+_GateDumper.add_representer(_PromptText, _represent_prompt)
+
+
+def init_config(prompt_dir: Path, output: Path) -> int:
+    """Write a new skeleton and return how many cases were generated."""
+    cases = []
+    for path in _prompt_paths(prompt_dir):
+        text = _read_prompt(path)
+        if not text.strip():
+            continue
+        case: dict[str, object] = {"id": path.relative_to(prompt_dir).as_posix()}
+        variables = list(dict.fromkeys(_VARIABLE.findall(text)))
+        if variables:
+            case["description"] = f"待填写变量 {'、'.join(variables)}"
+        case["input"] = {"messages": [{"role": "user", "content": _PromptText(text)}]}
+        case["assert"] = {"type": "contains", "value": None}
+        cases.append(case)
+
+    if not cases:
+        raise ConfigError(f"提示词目录 {prompt_dir} 中没有非空的 .md、.txt 或 .prompt 文件")
+
+    document = {
+        "version": 1,
+        "endpoints": [
+            {
+                "name": "local",
+                "provider": "openai-compatible",
+                "base_url": "http://127.0.0.1:8080/v1",
+                "model": None,
+            }
+        ],
+        "cases": cases,
+    }
+    payload = _HEADER + yaml.dump(document, Dumper=_GateDumper, allow_unicode=True, sort_keys=False)
+    _write_new_config(output, payload)
+    return len(cases)
+
+
+def _prompt_paths(root: Path) -> list[Path]:
+    directories = [root]
+    prompts = []
+    try:
+        while directories:
+            for path in directories.pop().iterdir():
+                metadata = path.lstat()
+                if (
+                    stat.S_ISLNK(metadata.st_mode)
+                    or getattr(metadata, "st_reparse_tag", 0) == _JUNCTION_TAG
+                ):
+                    continue
+                if stat.S_ISDIR(metadata.st_mode):
+                    directories.append(path)
+                elif stat.S_ISREG(metadata.st_mode) and path.suffix.lower() in _PROMPT_SUFFIXES:
+                    prompts.append(path)
+    except (OSError, ValueError) as exc:
+        location = exc.filename if isinstance(exc, OSError) and exc.filename else root
+        raise ConfigError(f"无法扫描提示词目录 {location}") from None
+    return sorted(prompts, key=lambda path: path.relative_to(root).as_posix())
+
+
+def _read_prompt(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8-sig")
+    except UnicodeError:
+        raise ConfigError(f"提示词文件 {path} 须使用 UTF-8 编码") from None
+    except OSError:
+        raise ConfigError(f"无法读取提示词文件 {path}") from None
+
+
+def _write_new_config(output: Path, payload: str) -> None:
+    try:
+        stream = output.open("x", encoding="utf-8", newline="\n")
+    except FileExistsError:
+        raise ConfigError(f"输出文件 {output} 已存在，请用 --output 指定其他路径") from None
+    except (OSError, ValueError):
+        raise ConfigError(f"无法创建配置文件 {output}") from None
+
+    try:
+        with stream:
+            stream.write(payload)
+    except (OSError, UnicodeError):
+        with suppress(OSError):
+            output.unlink()
+        raise ConfigError(f"无法写入配置文件 {output}") from None
