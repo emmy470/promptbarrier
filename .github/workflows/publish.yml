@@ -42,6 +42,7 @@ jobs:
           uv venv "$RUNNER_TEMP/promptbarrier-wheel"
           uv pip install --python "$RUNNER_TEMP/promptbarrier-wheel/bin/python" "dist/promptbarrier-$version-py3-none-any.whl"
           test "$("$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --version)" = "promptbarrier $version"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" init --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
 
       - uses: actions/upload-artifact@v7

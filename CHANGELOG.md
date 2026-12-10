@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## v0.3.0 · 2026-12-10
+
+- 新增 `promptbarrier init`。递归扫描已有 UTF-8 提示词文件，将 `{{ name }}` 变量列入用例描述，并为每个文件生成一条 v1 配置骨架。已有输出文件受到保护。
+- 新增合成示例，覆盖目录扫描、填入测试值和断言、生成基线及首次 CI 门禁。主 CI 使用隔离安装的 wheel 验证该流程，四个平台用独立程序验收初始化及门禁运行。[接入示例](https://github.com/emmy470/promptbarrier/tree/v0.3.0/examples/init-from-prompts)
+
 ## v0.2.0 · 2026-12-10
 
 - 支持 Agent 多步用例。用 `input.agent` 声明 mock 工具，通过 OpenAI 兼容的 Chat Completions 接续对话，记录每次工具调用。
