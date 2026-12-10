@@ -32,6 +32,7 @@ NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 UnitFraction = Annotated[float, Field(ge=0, le=1)]
 JsonSchema = dict[str, JsonValue] | bool
 TextAssertionType = Literal["exact", "contains", "not_contains", "regex"]
+ToolName = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 Sha256Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
@@ -78,8 +79,28 @@ class Message(_ConfigModel):
     content: str
 
 
+class MockTool(_ConfigModel):
+    description: NonBlank | None = None
+    parameters: dict[str, JsonValue] = {"type": "object"}
+    result: JsonValue
+
+    @field_validator("parameters")
+    @classmethod
+    def check_parameters(cls, value: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        if value.get("type") != "object":
+            raise ValueError("工具参数的 JSON Schema 须声明 type: object")
+        _check_json_schema(cls.__name__, value)
+        return value
+
+
+class AgentInput(_ConfigModel):
+    tools: Annotated[dict[ToolName, MockTool], Field(min_length=1)]
+    max_rounds: PositiveInt = 4
+
+
 class CaseInput(_ConfigModel):
     messages: Annotated[list[Message], Field(min_length=1)]
+    agent: AgentInput | None = None
 
 
 class TextAssertion(_ConfigModel):
@@ -111,27 +132,19 @@ class JsonSchemaAssertion(_ConfigModel):
     @field_validator("json_schema")
     @classmethod
     def check_json_schema(cls, value: JsonSchema) -> JsonSchema:
-        if isinstance(value, bool):
-            return value
-
-        validator: type[Validator] = Draft202012Validator
-        if "$schema" in value:
-            dialect = value["$schema"]
-            if isinstance(dialect, str):
-                validator = validator_for(value, default=Draft202012Validator)
-            if not isinstance(dialect, str) or (
-                validator is Draft202012Validator
-                and dialect.rstrip("#") != Draft202012Validator.META_SCHEMA["$id"]
-            ):
-                issue = _issue_at(("$schema",), "请声明受支持的 JSON Schema 草案 URI")
-                raise ValidationError.from_exception_data(cls.__name__, [issue])
-
-        try:
-            validator.check_schema(value)
-        except SchemaError as exc:
-            issue = _issue_at(tuple(exc.path), "无效的 JSON Schema 定义")
-            raise ValidationError.from_exception_data(cls.__name__, [issue]) from exc
+        if isinstance(value, dict):
+            _check_json_schema(cls.__name__, value)
         return value
+
+
+class ToolCall(_ConfigModel):
+    name: ToolName
+    arguments: dict[str, JsonValue]
+
+
+class ToolSequenceAssertion(_ConfigModel):
+    type: Literal["tool_sequence"]
+    value: list[ToolCall]
 
 
 class JudgeAssertion(_ConfigModel):
@@ -142,7 +155,8 @@ class JudgeAssertion(_ConfigModel):
 
 
 Assertion = Annotated[
-    TextAssertion | JsonSchemaAssertion | JudgeAssertion, Field(discriminator="type")
+    TextAssertion | JsonSchemaAssertion | JudgeAssertion | ToolSequenceAssertion,
+    Field(discriminator="type"),
 ]
 
 
@@ -154,6 +168,22 @@ class Case(_ConfigModel):
     input: CaseInput
     assertion: Assertion = Field(alias="assert")
     expect: Literal["pass", "fail"] = "pass"
+
+    @model_validator(mode="after")
+    def check_tool_sequence(self) -> Self:
+        if isinstance(self.assertion, ToolSequenceAssertion):
+            agent = self.input.agent
+            if agent is None:
+                issues = [_issue_at(("input", "agent"), "工具调用序列断言须配置 mock 工具")]
+            else:
+                issues = [
+                    _issue_at(("assert", "tool_sequence", "value", index, "name"), "未声明此工具")
+                    for index, call in enumerate(self.assertion.value)
+                    if call.name not in agent.tools
+                ]
+            if issues:
+                raise ValidationError.from_exception_data(type(self).__name__, issues)
+        return self
 
 
 class Thresholds(_ConfigModel):
@@ -231,6 +261,26 @@ class Baseline(_ConfigModel):
     @classmethod
     def parse_created_at(cls, value: object) -> object:
         return datetime.fromisoformat(value) if isinstance(value, str) else value
+
+
+def _check_json_schema(title: str, value: dict[str, JsonValue]) -> None:
+    validator: type[Validator] = Draft202012Validator
+    if "$schema" in value:
+        dialect = value["$schema"]
+        if isinstance(dialect, str):
+            validator = validator_for(value, default=Draft202012Validator)
+        if not isinstance(dialect, str) or (
+            validator is Draft202012Validator
+            and dialect.rstrip("#") != Draft202012Validator.META_SCHEMA["$id"]
+        ):
+            issue = _issue_at(("$schema",), "请声明受支持的 JSON Schema 草案 URI")
+            raise ValidationError.from_exception_data(title, [issue])
+
+    try:
+        validator.check_schema(value)
+    except SchemaError as exc:
+        issue = _issue_at(tuple(exc.path), "无效的 JSON Schema 定义")
+        raise ValidationError.from_exception_data(title, [issue]) from exc
 
 
 def _issue_at(location: tuple[str | int, ...], message: str) -> InitErrorDetails:

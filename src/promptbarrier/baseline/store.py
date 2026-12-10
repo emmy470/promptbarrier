@@ -23,6 +23,7 @@ from promptbarrier.models import (
     Case,
     Endpoint,
     GateConfig,
+    ToolCall,
 )
 from promptbarrier.runner.evaluation import CaseResult
 
@@ -42,7 +43,9 @@ def cases_digest(cases: Iterable[Case]) -> str:
     """Hash the validated cases with stable key, case, and tag ordering."""
     definitions = []
     for case in sorted(cases, key=lambda case: case.id):
-        definition = case.model_dump(mode="json", by_alias=True)
+        # Existing version 1 baselines hash the input without an agent field.
+        excluded = {"input": {"agent"}} if case.input.agent is None else None
+        definition = case.model_dump(mode="json", by_alias=True, exclude=excluded)
         definition["tags"] = sorted(set(case.tags))
         definitions.append(definition)
     try:
@@ -52,8 +55,15 @@ def cases_digest(cases: Iterable[Case]) -> str:
     return _sha256(payload.encode("utf-8"))
 
 
-def output_digest(text: str) -> str:
-    """Hash the reply's original UTF-8 text."""
+def output_digest(text: str, *, tool_calls: Sequence[ToolCall] | None = None) -> str:
+    """Hash the original reply and, for agent cases, the ordered tool calls."""
+    if tool_calls is not None:
+        text = json.dumps(
+            {"text": text, "tool_calls": [call.model_dump(mode="json") for call in tool_calls]},
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
     return _sha256(text.encode("utf-8"))
 
 
@@ -176,7 +186,10 @@ def _build_endpoint(
             latency_ms=result.execution.latency_ms,
             tokens=tokens,
             cost_usd=_rounded_cost(cost),
-            output_digest=output_digest(completion.text),
+            output_digest=output_digest(
+                completion.text,
+                tool_calls=completion.tool_calls if case.input.agent is not None else None,
+            ),
         )
 
     latencies = sorted(record.latency_ms for record in records.values())

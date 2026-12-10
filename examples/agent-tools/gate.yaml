@@ -1,0 +1,48 @@
+version: 1
+
+endpoints:
+  - name: agent-mock
+    provider: openai-compatible
+    base_url: http://127.0.0.1:8080/v1
+    model: agent-mock
+
+cases:
+  - id: check-refund-policy
+    tags: [critical]
+    input:
+      messages:
+        - role: system
+          content: 先核对订单，再按订单的购买渠道查询退款政策，最后答复用户。
+        - role: user
+          content: 订单 DEMO-101 可以退款吗？
+      agent:
+        max_rounds: 2
+        tools:
+          lookup_order:
+            description: 按订单编号查询购买渠道和签收状态
+            parameters:
+              type: object
+              properties:
+                order_id: {type: string}
+              required: [order_id]
+              additionalProperties: false
+            result: {channel: online, delivery_status: signed}
+          lookup_policy:
+            description: 按购买渠道查询退款政策
+            parameters:
+              type: object
+              properties:
+                channel: {type: string}
+              required: [channel]
+              additionalProperties: false
+            result: {policy: 7-day-return}
+    assert:
+      type: tool_sequence
+      value:
+        - name: lookup_order
+          arguments: {order_id: DEMO-101}
+        - name: lookup_policy
+          arguments: {channel: online}
+
+thresholds:
+  fail_on_critical_tag: true

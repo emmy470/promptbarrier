@@ -40,13 +40,21 @@ except ConfigError as error:
 
 适配器返回首条 `choices[0].message.content` 的原始文本，并解析 `usage.prompt_tokens` 和 `usage.completion_tokens`。缺少用量数据时，对应计数为 `None`。HTTP 错误提供状态码和服务端返回的 `Retry-After`，网络故障、超时和响应格式错误分别报告。[模拟 HTTP 测试](../tests/test_providers.py)
 
+### Agent 多步用例
+
+在支持 Chat Completions 函数调用的端点上，为用例填写 `input.agent.tools`。工具名使用 1 至 64 个 ASCII 字母、数字、下划线或短横线。每个工具包含必填的 JSON 兼容值 `result`、可选的 `description` 和可选的对象参数 Schema `parameters`。默认参数 Schema 为 `{type: object}`。
+
+每轮请求携带工具定义。模型返回 `tool_calls` 时，执行器按数组顺序记录调用，把对应的 `result` 编码为 JSON 文本，作为 `tool` 消息传回同一端点。工具结果固定在配置中，参数由 `tool_sequence` 断言检查。收到文本且本轮没有工具调用时，流程结束。
+
+`max_rounds` 为正整数，默认为 `4`，限制可处理的工具调用轮数。同一轮可包含多个调用。到达上限后允许一次请求取得最终文本。未知工具、同轮重复调用 ID、无效 JSON 对象参数或超出轮数上限均记为执行错误。`max_tokens` 对每个模型请求生效。用量按成功尝试的各轮请求相加，某一轮缺少对应计数时，该项总量为未知。[完整合成示例](../examples/agent-tools/README.md)
+
 ### 异步执行
 
 Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 `promptbarrier.runner.executor.execute(client, config)`。执行器向每个端点发送每条用例，结果按端点与用例在配置中的顺序返回。
 
-- `defaults.concurrency` 限制同一次执行的在途请求数，由所有端点共享。`defaults.timeout_s` 约束每次请求，退避等待期间释放并发名额。
-- 超时、传输失败、HTTP 408、429 和 5xx 最多重试两次，默认依次等待 0.5 秒和 1 秒。有效的 `Retry-After` 可延长等待，支持秒数和 HTTP 日期。服务端要求等待超过 30 秒时，当前组合返回 HTTP 错误。
-- 每个组合返回 `ok` 或 `error`，附尝试次数和 `latency_ms`。每次取得并发名额后开始计时，结果累计各次请求的耗时。成功结果含回复和可用的 token 用量，失败结果区分配置、HTTP、传输、超时和响应格式错误。[执行器测试](../tests/test_executor.py)
+- `defaults.concurrency` 限制同时运行的用例与端点组合数，由所有端点共享。`defaults.timeout_s` 约束每次尝试，Agent 用例的一次尝试涵盖整段多轮对话。退避等待期间释放并发名额。
+- 超时、传输失败、HTTP 408、429 和 5xx 最多重试两次，默认依次等待 0.5 秒和 1 秒。重试从用例的初始消息开始。有效的 `Retry-After` 可延长等待，支持秒数和 HTTP 日期。服务端要求等待超过 30 秒时，当前组合返回 HTTP 错误。
+- 每个组合返回 `ok` 或 `error`，附尝试次数和 `latency_ms`。每次取得并发名额后开始计时，结果累计各次尝试的耗时。成功结果含回复和可用的 token 用量，失败结果区分配置、HTTP、传输、超时和响应格式错误。[执行器测试](../tests/test_executor.py)
 
 ## 断言
 
@@ -58,6 +66,7 @@ Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 
 | `regex` | `value` 为可编译的 Python 正则表达式，`re.search` 在回复中找到匹配时通过 |
 | `json_schema` | `json_schema` 取对象或布尔值。默认草案为 2020-12，也可用 `$schema` 声明 `jsonschema` 支持的草案 |
 | `llm_judge` | `endpoint` 引用已声明的端点名，`rubric` 为评审标准，`min_score` 为 `[0, 1]` 范围内的数值 |
+| `tool_sequence` | `value` 为按调用顺序排列的 `{name, arguments}` 列表，要求 `input.agent` 已声明 mock 工具 |
 
 文本断言使用回复原文。默认区分大小写，空格、换行与 Unicode 字符的具体写法均参与匹配。`value` 为空字符串时，`exact` 仅匹配空回复，`contains` 总是通过，`not_contains` 总是失败，`regex` 匹配零宽位置。
 
@@ -70,6 +79,10 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 ### 模型评审
 
 用例显式声明 `type: llm_judge` 后，执行器会把用例消息、被测回复和 `rubric` 作为评审材料发送到 `assert.endpoint`。评审端点须返回形如 `{"score": 0.8}` 的 JSON 对象，得分在 `[0, 1]` 内且达到 `min_score` 时断言通过。评审请求沿用端点认证、并发、超时和重试规则，调用失败或评分格式有误时记为执行错误。[模型评审测试](../tests/test_llm_judge.py)
+
+### 工具调用序列
+
+`tool_sequence` 逐项核对工具名与完整 JSON 参数。对象键顺序无关，数组顺序、值类型和完整键集合参与比较。无参数填写 `arguments: {}`，预期没有工具调用时填写 `value: []`。失败报告指出首个分歧的调用位置、工具名及原因。报告中的参数变化以诊断文字表示。[正反例配置](../examples/agent-tools/gate.yaml)
 
 ## 运行
 
@@ -94,7 +107,7 @@ promptbarrier run --config gate.yaml --endpoint local-demo --tag critical --conc
 | `text` | Rich 终端状态、逐用例诊断、端点汇总和门禁退出码 |
 | `markdown` | 端点基线差值、逐用例结果和门禁诊断表格 |
 | `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异 |
-| `junit` | 用例及阈值失败项，`properties` 记录逐用例统计和门禁退出码，`system-out` 提供汇总与告警 |
+| `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断，`properties` 记录逐用例统计和门禁退出码，`system-out` 提供汇总与告警 |
 
 报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
 
@@ -112,7 +125,7 @@ reports = {
 `build_baseline(config, results)` 将同一配置的完整评测结果生成 v1 基线。每个端点与用例组合需要一个 `pass` 或 `fail` 判定。文件保存带时区的生成时间、用例指纹、端点汇总和逐用例结果。逐用例记录包含状态、耗时、token 数、费用估算及回复指纹。
 
 - `cases_digest` 对规范化后的用例定义计算 SHA-256。用例按 ID 排序，标签去重排序，JSON 对象键统一排序。用例字段、消息顺序、文本中的空白和换行参与计算。
-- `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。两种指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
+- 文本用例的 `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。Agent 用例将最终文本及按顺序记录的工具名、参数一并计算指纹。两种指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
 - 端点通过率按用例权重计算。P95 取升序延迟中位于第 `ceil(0.95 × 用例数)` 的值。费用按被测端点的输入和输出 token 与各自的千 token 单价估算，单例和端点总额分别按原始估算四舍五入到 6 位小数。缺少任一用量或单价时，费用保留为 `null`。
 
 `results` 可由 `promptbarrier.runner.evaluation.evaluate(client, config)` 取得。将基线写入指定路径后，可用同一模块读取并校验。
