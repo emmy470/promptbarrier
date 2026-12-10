@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.2.0 · 2026-12-10
+
+- 支持 Agent 多步用例。用 `input.agent` 声明 mock 工具，通过 OpenAI 兼容的 Chat Completions 接续对话，记录每次工具调用。
+- 新增 `tool_sequence` 断言，核对调用顺序与完整 JSON 参数，支持定位漏调、错序、多调及参数变化。JUnit 的失败和错误节点正文保留诊断。
+- Agent 基线记录最终文本和工具调用的指纹，并累加模型各轮返回的用量。原有文本 YAML、v1 基线和 CLI 退出码兼容。
+- 提供无需密钥的合成退款示例，并在四个原生 runner 上用独立程序验证四组回归场景。[运行示例](https://github.com/emmy470/promptbarrier/tree/v0.2.0/examples/agent-tools)
+
 ## v0.1.1 · 2026-12-09
 
 - 项目更名为 `promptbarrier`。CLI、Python 导入名和独立程序使用新名称。GitHub Action 的引用更新为 `emmy470/promptbarrier@v0.1.1`，首次重跑可更新旧版生成的 PR 评论。

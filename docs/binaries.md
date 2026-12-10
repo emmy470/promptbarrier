@@ -1,27 +1,27 @@
 # 独立可执行文件
 
-从 Release 下载对应归档及 `SHA256SUMS.txt`。每个归档包含一个命令行可执行文件和许可证，解压即可在终端运行。[v0.1.1 下载页](https://github.com/emmy470/promptbarrier/releases/tag/v0.1.1)
+从 Release 下载对应归档及 `SHA256SUMS.txt`。每个归档包含一个命令行可执行文件和许可证，解压即可在终端运行。[v0.2.0 下载页](https://github.com/emmy470/promptbarrier/releases/tag/v0.2.0)
 
 | 平台 | 归档 | 构建与验证环境 |
 | --- | --- | --- |
-| Windows x64 | `promptbarrier-0.1.1-windows-x64.zip` | Windows Server 2022 |
-| Linux x64 | `promptbarrier-0.1.1-linux-x64.tar.gz` | Ubuntu 22.04，glibc 2.35 |
-| macOS Apple Silicon | `promptbarrier-0.1.1-macos-arm64.tar.gz` | macOS 15 arm64 |
-| macOS Intel | `promptbarrier-0.1.1-macos-x64.tar.gz` | macOS 15 x64 |
+| Windows x64 | `promptbarrier-0.2.0-windows-x64.zip` | Windows Server 2022 |
+| Linux x64 | `promptbarrier-0.2.0-linux-x64.tar.gz` | Ubuntu 22.04，glibc 2.35 |
+| macOS Apple Silicon | `promptbarrier-0.2.0-macos-arm64.tar.gz` | macOS 15 arm64 |
+| macOS Intel | `promptbarrier-0.2.0-macos-x64.tar.gz` | macOS 15 x64 |
 
 Windows 用 PowerShell 核对 ZIP 的 SHA-256 与清单中对应一行，然后解压运行。
 
 ```powershell
-Get-FileHash .\promptbarrier-0.1.1-windows-x64.zip -Algorithm SHA256
-Expand-Archive .\promptbarrier-0.1.1-windows-x64.zip -DestinationPath .\promptbarrier-bin
+Get-FileHash .\promptbarrier-0.2.0-windows-x64.zip -Algorithm SHA256
+Expand-Archive .\promptbarrier-0.2.0-windows-x64.zip -DestinationPath .\promptbarrier-bin
 .\promptbarrier-bin\promptbarrier.exe --version
 ```
 
 Linux 和 macOS 用 `shasum -a 256 文件名` 或 `sha256sum 文件名` 与同名校验值比对。以下为 Linux x64 示例，macOS 换成对应架构的归档名。
 
 ```sh
-sha256sum promptbarrier-0.1.1-linux-x64.tar.gz
-tar -xzf promptbarrier-0.1.1-linux-x64.tar.gz
+sha256sum promptbarrier-0.2.0-linux-x64.tar.gz
+tar -xzf promptbarrier-0.2.0-linux-x64.tar.gz
 ./promptbarrier --version
 ```
 
@@ -31,7 +31,7 @@ Windows 程序未使用 Authenticode 签名。macOS 程序使用 ad hoc 签名�
 
 ## 构建
 
-在对应平台使用 Python 3.11 构建。该命令会用本机模拟端点运行打包后的程序，验证版本、帮助、基线写入以及评测通过与阻断。
+在对应平台使用 Python 3.11 构建。该命令会用本机 mock 端点验证版本、帮助、基线写入、评测通过与阻断，以及四组 Agent 多步场景的 JUnit 报告。
 
 ```sh
 uv run --locked --no-dev --group release python scripts/build_executable.py --target linux-x64

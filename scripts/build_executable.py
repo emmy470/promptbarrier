@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import distributions
 from pathlib import Path
 from threading import Thread
+from xml.etree.ElementTree import fromstring
 
 import yaml
 
@@ -68,6 +69,7 @@ def main() -> None:
         scratch = build / "smoke"
         scratch.mkdir()
         smoke_test(binary, version, scratch)
+        smoke_test_agent(binary)
         shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         copy_dependency_licenses(payload / "licenses")
         asset = shutil.make_archive(
@@ -168,6 +170,45 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
         finally:
             endpoint.shutdown()
             server.join()
+
+
+def smoke_test_agent(binary: Path) -> None:
+    scenarios = {
+        "correct": (0, None),
+        "missing": (1, "缺少第 2 次工具调用 'lookup_policy'"),
+        "wrong-order": (1, "第 1 次工具调用 期望 'lookup_order'，实际 'lookup_policy'"),
+        "changed-arguments": (1, "第 2 次工具调用 'lookup_policy' 的参数与预期不同"),
+    }
+    for scenario, (exit_code, reason) in scenarios.items():
+        finished = subprocess.run(
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                str(ROOT / "examples/agent-tools/run_mock.py"),
+                "--executable",
+                str(binary),
+                "--scenario",
+                scenario,
+                "--format",
+                "junit",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+            timeout=60,
+        )
+        if finished.returncode != exit_code:
+            raise RuntimeError(
+                f"Agent smoke test {scenario} returned {finished.returncode}, expected {exit_code}"
+                f"\n{finished.stdout}\n{finished.stderr}"
+            )
+        report = fromstring(finished.stdout)
+        case = report.find("testcase[@name='check-refund-policy']")
+        if case is None or case.findtext("failure") != reason:
+            raise RuntimeError(f"Unexpected JUnit failure for {scenario}\n{finished.stdout}")
+        print(f"Agent smoke test {scenario}: exit {exit_code} and JUnit verified", flush=True)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@
 | --- | --- |
 | 安装 CLI 或下载独立程序 | [安装](../README.md#安装) · [独立程序及 SHA-256 校验](binaries.md) |
 | 在没有模型密钥的情况下试跑 | [客服工单摘要示例](../examples/support-summary/README.md#本机-mock) |
+| 检查 Agent 的工具调用顺序和参数 | [多步用例配置](gate-config.md#agent-多步用例) · [退款流程示例](../examples/agent-tools/README.md) |
 | 定义端点、测试用例和断言 | [配置契约](gate-config.md#顶层字段) |
 | 建立基线，检查质量、费用和延迟 | [更新基线](gate-config.md#更新基线) · [门槛](gate-config.md#门槛) |
 | 让 GitHub PR 自动执行门禁 | [GitHub Action 接入](github-action.md) |

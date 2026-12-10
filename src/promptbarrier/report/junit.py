@@ -41,9 +41,9 @@ def render_junit(
         )
         reason = _INVALID_XML_CHAR.sub("\ufffd", result.reason or "")
         if result.error is not None:
-            SubElement(case, "error", type=result.error.kind, message=reason)
+            SubElement(case, "error", type=result.error.kind, message=reason).text = reason
         elif result.status == "fail":
-            SubElement(case, "failure", message=reason)
+            SubElement(case, "failure", message=reason).text = reason
     for issue in violations:
         case = SubElement(
             suite,

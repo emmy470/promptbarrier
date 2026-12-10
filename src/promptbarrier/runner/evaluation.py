@@ -8,6 +8,7 @@ import httpx
 
 from promptbarrier.assertions import AssertionResult, evaluate_text
 from promptbarrier.assertions.json_schema import evaluate_json_schema
+from promptbarrier.assertions.tool_sequence import evaluate_tool_sequence
 from promptbarrier.config import ConfigError
 from promptbarrier.models import (
     Case,
@@ -16,6 +17,7 @@ from promptbarrier.models import (
     JsonSchemaAssertion,
     JudgeAssertion,
     TextAssertion,
+    ToolSequenceAssertion,
 )
 from promptbarrier.runner.executor import (
     CompletionRequest,
@@ -153,6 +155,8 @@ def _evaluate_case(
             result = evaluate_text(case.assertion, execution.completion.text)
         elif isinstance(case.assertion, JsonSchemaAssertion):
             result = evaluate_json_schema(case.assertion, execution.completion.text)
+        elif isinstance(case.assertion, ToolSequenceAssertion):
+            result = evaluate_tool_sequence(case.assertion, execution.completion.tool_calls)
         else:
             assert judge is not None and judge.completion is not None
             result = evaluate_judge(case.assertion, judge.completion.text)

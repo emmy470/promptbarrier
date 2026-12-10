@@ -27,12 +27,12 @@ promptbarrier --version
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.1.1"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.2.0"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.1.1](https://github.com/emmy470/promptbarrier/releases/tag/v0.1.1) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.2.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.2.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.1.1`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.2.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 快速开始
 
@@ -45,6 +45,12 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 ```
 
 结果包含 `通过 4 | 失败 0 | 错误 0` 和 `门禁退出码 0`。追加 `--format json` 可查看结构化报告。
+
+试跑 Agent 的合成退款流程可以执行下方命令。默认先查订单，再查退款政策。加上 `--scenario wrong-order --format junit` 会触发门禁，并在报告中定位到第 1 次调用。[多步回归示例](examples/agent-tools/README.md)
+
+```shell
+uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
+```
 
 ## 它解决什么问题
 
@@ -124,7 +130,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.1.1
+      - uses: emmy470/promptbarrier@v0.2.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -169,7 +175,8 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] 基线对比、质量／费用／延迟门禁和四种报告格式
 - [x] GitHub Action 与 PR 报告、三平台独立程序
 - [x] 客服摘要示例和 GitHub 门禁演示
-- [ ] Agent 多步流程评测与工具调用序列断言
+- [x] Agent 多步流程评测、mock 工具与工具调用序列断言
+- [ ] 从现有提示词文件生成用例骨架
 
 ## 许可、贡献与中文文档
 
