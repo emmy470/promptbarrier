@@ -13,3 +13,26 @@ build/
 dist/
 .env
 .env.*
+
+# 本地过程文档和临时验证脚本可放在 .local/。
+/.local/
+/docs/internal/
+计划书/
+工作进度说明/
+开发计划.*
+development-plan.*
+测试过程.*
+测试记录.*
+test-process.*
+test-notes.*
+
+# 本地测试产物
+test-artifacts/
+test-reports/
+test-results/
+测试报告.*
+test-report.*
+*.log
+/coverage.json
+/coverage.xml
+/junit*.xml
