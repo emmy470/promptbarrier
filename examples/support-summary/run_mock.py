@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import nullcontext, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,7 +18,7 @@ from promptbarrier.report import OutputFormat
 EXAMPLE = Path(__file__).resolve().parent
 
 
-def run_mock(output_format: str) -> int:
+def run_mock(output_format: str, *, serve_dir: Path | None = None) -> int:
     try:
         config = load_config(EXAMPLE / "gate.yaml")
         fixtures = json.loads((EXAMPLE / "mock-replies.json").read_text(encoding="utf-8"))
@@ -53,10 +54,12 @@ def run_mock(output_format: str) -> int:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    with (
-        ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server,
-        TemporaryDirectory(prefix="promptbarrier-support-") as workdir,
-    ):
+    directory = (
+        TemporaryDirectory(prefix="promptbarrier-support-")
+        if serve_dir is None
+        else nullcontext(serve_dir)
+    )
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, directory as workdir:
         endpoint = Endpoint.model_validate(
             {
                 "name": "support-summary-mock",
@@ -69,7 +72,20 @@ def run_mock(output_format: str) -> int:
         )
         mock_config = config.model_copy(update={"endpoints": [endpoint], "baseline": None})
         path = Path(workdir) / "gate.yaml"
-        path.write_text(mock_config.model_dump_json(by_alias=True), encoding="utf-8")
+        try:
+            if serve_dir is not None:
+                serve_dir.mkdir()
+            pending = path.with_suffix(".tmp")
+            pending.write_text(mock_config.model_dump_json(by_alias=True), encoding="utf-8")
+            pending.replace(path)
+        except OSError as exc:
+            print(f"无法生成客服摘要 mock 配置：{exc}", file=sys.stderr)
+            return 2
+
+        if serve_dir is not None:
+            with suppress(KeyboardInterrupt):
+                server.serve_forever()
+            return 0
 
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -97,8 +113,11 @@ def run_mock(output_format: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="使用本机 mock 端点评测合成客服工单。")
-    parser.add_argument("--format", choices=list(OutputFormat), default=OutputFormat.TEXT)
-    return run_mock(parser.parse_args().format)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--format", choices=list(OutputFormat), default=OutputFormat.TEXT)
+    mode.add_argument("--serve-dir", type=Path, help="在指定的新目录生成 gate.yaml 并持续运行 mock")
+    args = parser.parse_args()
+    return run_mock(args.format, serve_dir=args.serve_dir)
 
 
 if __name__ == "__main__":
