@@ -58,3 +58,40 @@ jobs:
       - name: Initialize prompts and verify the first CI gate
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" examples/init-from-prompts/run_mock.py
+
+      - name: Start mock support endpoint and create a baseline
+        env:
+          MOCK_DIR: ${{ runner.temp }}/promptbarrier-support
+          NO_PROXY: 127.0.0.1
+        run: |
+          log="$RUNNER_TEMP/promptbarrier-support.log"
+          uv run --no-sync python examples/support-summary/run_mock.py --serve-dir "$MOCK_DIR" > "$log" 2>&1 &
+          server_pid=$!
+          for ((attempt=0; attempt<100; attempt++)); do
+            if [[ -s "$MOCK_DIR/gate.yaml" ]] || ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 0.1
+          done
+          if [[ ! -s "$MOCK_DIR/gate.yaml" ]]; then
+            cat "$log"
+            exit 1
+          fi
+          uv run --no-sync promptbarrier baseline update --config "$MOCK_DIR/gate.yaml" \
+            --reason "验证已发布的 GitHub Action"
+
+      - name: Run the published PromptBarrier Action
+        id: prompt_gate
+        uses: emmy470/promptbarrier@v0.3.0
+        env:
+          NO_PROXY: 127.0.0.1
+        with:
+          config: ${{ runner.temp }}/promptbarrier-support/gate.yaml
+          require_baseline: "true"
+          comment: "false"
+
+      - name: Verify the PromptBarrier report
+        env:
+          EXIT_CODE: ${{ steps.prompt_gate.outputs.exit-code }}
+          REPORT_PATH: ${{ steps.prompt_gate.outputs.report-path }}
+        run: |
+          test "$EXIT_CODE" = 0
+          grep -Fq '通过 4 · 失败 0 · 错误 0' "$REPORT_PATH"
