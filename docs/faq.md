@@ -31,6 +31,18 @@ price_per_1k_output: 0.00120
 
 当 `thresholds.max_case_cost_usd` 为 `0.001` 时，单用例费用等于或低于 `0.001 USD` 即通过。`thresholds.max_total_cost_increase_pct` 按端点比较整批用例的总费用。若基线为 `0.000600 USD`，本次为 `0.000720 USD`，涨幅正好为 20%，上限设为 `20` 时通过。基线与本次费用均为零时涨幅为 0%，基线为零而本次为正时触发已配置的涨幅门槛。[门槛范围与单位](gate-config.md#门槛)
 
+## 怎样让门禁跟踪提示词源文件
+
+为消息填写 `content_file`，不要同时填写 `content`。路径相对 `gate.yaml`，例如 `prompts/support-system.md`。文件须为 UTF-8 的 `.md`、`.txt` 或 `.prompt`，且位于配置目录内。绝对路径、`..` 越界、反斜杠路径、符号链接和 Windows 目录联接会在加载配置时被拒绝。[字段与安全边界](gate-config.md#提示词源文件引用)
+
+从已有目录生成引用时运行：
+
+```shell
+promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
+```
+
+输出配置目录须是提示词目录或它的祖先目录。修改源文件后，用例指纹会自动变化。先运行一次确认输出，再用 `baseline update` 接受新基线。[端到端示例](../examples/file-references/README.md)
+
 ## 为什么费用显示为未知
 
 用例缺少任一 token 计数或单价时，该用例和对应端点总费用均为 `null`。此时已配置但无法评估的费用门槛会告警，其他可评估的门槛照常检查。[门槛规则](gate-config.md#门槛)

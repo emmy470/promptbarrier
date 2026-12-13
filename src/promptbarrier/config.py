@@ -61,7 +61,11 @@ def load_config(path: str | Path = "gate.yaml") -> GateConfig:
         raise ConfigError(f"配置文件 {source} 的 YAML 格式无效") from None
 
     try:
-        return GateConfig.model_validate(document)
+        try:
+            base_dir = source.parent.resolve(strict=True)
+        except (OSError, ValueError):
+            raise ConfigError(f"无法解析配置文件 {source} 所在目录") from None
+        return GateConfig.model_validate(document, context={"content_base_dir": base_dir})
     except ValidationError as exc:
         details = "\n".join(
             format_validation_issue(issue)

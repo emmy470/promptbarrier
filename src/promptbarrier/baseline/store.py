@@ -46,6 +46,15 @@ def cases_digest(cases: Iterable[Case]) -> str:
         # Existing version 1 baselines hash the input without an agent field.
         excluded = {"input": {"agent"}} if case.input.agent is None else None
         definition = case.model_dump(mode="json", by_alias=True, exclude=excluded)
+        for message, rendered in zip(
+            case.input.messages,
+            definition["input"]["messages"],
+            strict=True,
+        ):
+            # content_file is excluded from API payloads, but its reference must
+            # affect the case fingerprint along with the resolved file content.
+            if message.content_file is not None:
+                rendered["content_file"] = message.content_file
         definition["tags"] = sorted(set(case.tags))
         definitions.append(definition)
     try:

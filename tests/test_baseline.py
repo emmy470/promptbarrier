@@ -85,6 +85,44 @@ def test_case_fingerprint_ignores_yaml_format_case_order_and_tag_order(
     assert re.fullmatch(r"sha256:[a-f0-9]{64}", cases_digest(config.cases))
 
 
+def test_existing_inline_content_fingerprint_remains_v1_compatible(
+    config: GateConfig,
+) -> None:
+    assert cases_digest(config.cases) == (
+        "sha256:e5f2a161e8a6040098b9969f51c7d75f2f3bfcdd0a08ad0d178f2849a3f41e7d"
+    )
+
+
+def test_file_reference_and_source_text_both_change_case_fingerprint(
+    tmp_path: Path, config: GateConfig
+) -> None:
+    document = config.model_dump(mode="json", by_alias=True)
+    first_message = document["cases"][0]["input"]["messages"][0]
+    content = first_message.pop("content")
+    first_message["content_file"] = "prompts/system.md"
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "system.md").write_text(content, encoding="utf-8")
+    path = tmp_path / "gate.yaml"
+    path.write_text(yaml.safe_dump(document, allow_unicode=True), encoding="utf-8")
+
+    referenced = load_config(path)
+    referenced_digest = cases_digest(referenced.cases)
+    assert referenced.cases[0].input.messages[0].content == content
+    assert referenced_digest != cases_digest(config.cases)
+
+    (prompts / "system.md").write_text(content + "\n", encoding="utf-8")
+    changed_content_digest = cases_digest(load_config(path).cases)
+    assert changed_content_digest != referenced_digest
+
+    (prompts / "system.md").write_text(content, encoding="utf-8")
+    (prompts / "copy.md").write_text(content, encoding="utf-8")
+    document["cases"][0]["input"]["messages"][0]["content_file"] = "prompts/copy.md"
+    path.write_text(yaml.safe_dump(document, allow_unicode=True), encoding="utf-8")
+    changed_reference_digest = cases_digest(load_config(path).cases)
+    assert changed_reference_digest not in {referenced_digest, changed_content_digest}
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [("description", "新说明"), ("tags", ["json"]), ("weight", 4), ("expect", "fail")],

@@ -5,6 +5,7 @@ import yaml
 from typer.testing import CliRunner
 
 from promptbarrier.cli import app
+from promptbarrier.config import load_config
 
 
 def test_init_preserves_prompts_and_extracts_simple_variables(
@@ -64,6 +65,78 @@ def test_init_uses_custom_paths_and_preserves_existing_output(tmp_path: Path) ->
     assert result.exit_code == 2
     assert "已存在" in result.stderr
     assert output.read_bytes() == before
+
+
+def test_init_file_references_preserves_relative_sources_and_tracks_changes(
+    tmp_path: Path,
+) -> None:
+    prompts = tmp_path / "prompts"
+    nested = prompts / "support"
+    nested.mkdir(parents=True)
+    (prompts / "system.md").write_bytes("\ufeff合成系统提示词\n".encode())
+    (nested / "refund.txt").write_text("生成前文本\n", encoding="utf-8")
+    output = tmp_path / "gate.yaml"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "init",
+            "--file-references",
+            "--prompt-dir",
+            str(prompts),
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    document = yaml.safe_load(output.read_text(encoding="utf-8"))
+    messages = [case["input"]["messages"][0] for case in document["cases"]]
+    assert messages == [
+        {"role": "user", "content_file": "prompts/support/refund.txt"},
+        {"role": "user", "content_file": "prompts/system.md"},
+    ]
+    document["endpoints"][0]["model"] = "synthetic"
+    for case in document["cases"]:
+        case["assert"]["value"] = "synthetic"
+    output.write_text(yaml.safe_dump(document, allow_unicode=True), encoding="utf-8")
+    config = load_config(output)
+    assert config.cases[1].input.messages[0].content == "合成系统提示词\n"
+
+    (nested / "refund.txt").write_bytes("修改后的文本\n".encode())
+    assert load_config(output).cases[0].input.messages[0].content == "修改后的文本\n"
+
+
+@pytest.mark.parametrize("output_location", ["outside", "inside-prompts"])
+def test_init_file_references_rejects_unsafe_output_tree(
+    tmp_path: Path, output_location: str
+) -> None:
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "message.md").write_text("合成提示词", encoding="utf-8")
+    if output_location == "outside":
+        output_dir = tmp_path / "other"
+        output_dir.mkdir()
+    else:
+        output_dir = prompts / "generated"
+        output_dir.mkdir()
+    output = output_dir / "gate.yaml"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "init",
+            "--file-references",
+            "--prompt-dir",
+            str(prompts),
+            "--output",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "--file-references 要求提示词目录位于输出配置目录或其子目录中" in result.stderr
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(

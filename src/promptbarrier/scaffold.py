@@ -9,8 +9,8 @@ import yaml
 from yaml.nodes import ScalarNode
 
 from promptbarrier.config import ConfigError
+from promptbarrier.prompt_files import PROMPT_SUFFIXES
 
-_PROMPT_SUFFIXES = {".md", ".txt", ".prompt"}
 _VARIABLE = re.compile(r"(?<![\\{])\{\{[ \t]*([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\}\}(?!\})")
 _JUNCTION_TAG = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
 _HEADER = (
@@ -34,10 +34,12 @@ def _represent_prompt(dumper: yaml.SafeDumper, value: str) -> ScalarNode:
 _GateDumper.add_representer(_PromptText, _represent_prompt)
 
 
-def init_config(prompt_dir: Path, output: Path) -> int:
+def init_config(prompt_dir: Path, output: Path, *, use_file_references: bool = False) -> int:
     """Write a new skeleton and return how many cases were generated."""
+    prompt_paths = _prompt_paths(prompt_dir)
+    reference_root = _reference_root(output.parent, prompt_dir) if use_file_references else None
     cases = []
-    for path in _prompt_paths(prompt_dir):
+    for path in prompt_paths:
         text = _read_prompt(path)
         if not text.strip():
             continue
@@ -45,7 +47,12 @@ def init_config(prompt_dir: Path, output: Path) -> int:
         variables = list(dict.fromkeys(_VARIABLE.findall(text)))
         if variables:
             case["description"] = f"待填写变量 {'、'.join(variables)}"
-        case["input"] = {"messages": [{"role": "user", "content": _PromptText(text)}]}
+        message: dict[str, object] = {"role": "user"}
+        if reference_root is None:
+            message["content"] = _PromptText(text)
+        else:
+            message["content_file"] = _relative_reference(reference_root, path)
+        case["input"] = {"messages": [message]}
         case["assert"] = {"type": "contains", "value": None}
         cases.append(case)
 
@@ -83,12 +90,39 @@ def _prompt_paths(root: Path) -> list[Path]:
                     continue
                 if stat.S_ISDIR(metadata.st_mode):
                     directories.append(path)
-                elif stat.S_ISREG(metadata.st_mode) and path.suffix.lower() in _PROMPT_SUFFIXES:
+                elif stat.S_ISREG(metadata.st_mode) and path.suffix.lower() in PROMPT_SUFFIXES:
                     prompts.append(path)
     except (OSError, ValueError) as exc:
         location = exc.filename if isinstance(exc, OSError) and exc.filename else root
         raise ConfigError(f"无法扫描提示词目录 {location}") from None
     return sorted(prompts, key=lambda path: path.relative_to(root).as_posix())
+
+
+def _reference_root(output_dir: Path, prompt_dir: Path) -> Path:
+    try:
+        root = output_dir.resolve(strict=True)
+    except (OSError, ValueError):
+        raise ConfigError(f"无法解析输出目录 {output_dir}") from None
+    if not root.is_dir():
+        raise ConfigError(f"输出目录 {output_dir} 不是目录")
+    try:
+        prompts = prompt_dir.resolve(strict=True)
+    except (OSError, ValueError):
+        raise ConfigError(f"无法解析提示词目录 {prompt_dir}") from None
+    if not prompts.is_relative_to(root):
+        raise ConfigError(
+            "--file-references 要求提示词目录位于输出配置目录或其子目录中，"
+            f"当前提示词目录 {prompt_dir} 不在 {output_dir} 内"
+        )
+    return root
+
+
+def _relative_reference(root: Path, path: Path) -> str:
+    try:
+        resolved = path.resolve(strict=True)
+        return resolved.relative_to(root).as_posix()
+    except (OSError, ValueError):
+        raise ConfigError(f"无法生成提示词文件 {path} 的安全相对路径") from None
 
 
 def _read_prompt(path: Path) -> str:
