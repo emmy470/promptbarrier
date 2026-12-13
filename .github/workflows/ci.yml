@@ -112,7 +112,7 @@ jobs:
 
           path = Path(os.environ["MOCK_DIR"]) / "gate.yaml"
           document = yaml.safe_load(path.read_text(encoding="utf-8"))
-          document["cases"][0]["assert"] = {
+          document["cases"][1]["assert"] = {
               "type": "exact",
               "value": "这个合成结果不应出现",
           }
