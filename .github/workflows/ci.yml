@@ -59,6 +59,10 @@ jobs:
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" examples/init-from-prompts/run_mock.py
 
+      - name: Verify prompt file references
+        run: |
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" examples/file-references/run_mock.py
+
       - name: Start mock support endpoint and create a baseline
         env:
           MOCK_DIR: ${{ runner.temp }}/promptbarrier-support

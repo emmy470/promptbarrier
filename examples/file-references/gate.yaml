@@ -1,0 +1,17 @@
+version: 1
+endpoints:
+  - name: file-reference-mock
+    provider: openai-compatible
+    base_url: http://127.0.0.1:8080/v1
+    model: synthetic-file-reference
+cases:
+  - id: refund-summary
+    input:
+      messages:
+        - role: system
+          content_file: prompts/system.md
+        - role: user
+          content: 请概括合成工单 AR-2048：客户已收到退款，到账时间 3 个工作日。
+    assert:
+      type: contains
+      value: 3 个工作日

@@ -27,12 +27,12 @@ promptbarrier --version
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.3.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.4.0"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.3.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.3.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.4.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.4.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.3.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.4.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 快速开始
 
@@ -43,6 +43,14 @@ promptbarrier init --prompt-dir prompts --output gate.yaml
 ```
 
 补齐端点、变量测试值和断言后，首次运行 `promptbarrier run`。要复跑从已有文件到首次 CI 通过的全过程，可使用无需密钥的合成示例。[初始化与首次 CI 示例](examples/init-from-prompts/README.md)
+
+如果希望每次修改提示词源文件时自动进入回归门禁，可让初始化结果使用 `content_file` 引用。[直接引用提示词源文件示例](examples/file-references/README.md)
+
+```shell
+promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
+```
+
+文件路径相对 `gate.yaml` 解析。绝对路径、目录越界、符号链接、Windows 目录联接和非 UTF-8 文件会在评测前报配置错误。
 
 克隆仓库后，用一条 uv 命令在本机运行客服摘要示例。四条工单覆盖物流回访、退款待审核、发票摘要隐私和缺少后续安排，mock 模式无需模型密钥。[客服摘要示例](https://github.com/emmy470/promptbarrier/tree/main/examples/support-summary)
 
@@ -72,7 +80,8 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 
 | 命令 | 用途 |
 | --- | --- |
-| `promptbarrier init --prompt-dir prompts --output gate.yaml` | 扫描已有提示词文件，列出变量并生成用例骨架 |
+| `promptbarrier init --prompt-dir prompts --output gate.yaml` | 扫描已有提示词文件，列出变量并生成快照用例骨架 |
+| `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | 生成直接引用提示词源文件的用例骨架 |
 | `promptbarrier run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency` 和 `--format` |
 | `promptbarrier baseline update --config gate.yaml --reason "说明"` | 全量评测并记录基线和更新原因 |
 | `promptbarrier compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
@@ -119,6 +128,13 @@ thresholds:
   fail_on_critical_tag: true
 ```
 
+需要跟踪仓库里的独立提示词文件时，把消息里的 `content` 换成 `content_file`。两者只能填写一个，路径相对配置目录。
+
+```yaml
+- role: system
+  content_file: prompts/support-system.md
+```
+
 ## CI 集成
 
 用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将配置和 `gate.baseline.json` 提交到仓库，再在 Actions secrets 中设置 `MODEL_API_KEY`。把下方工作流保存到 `.github/workflows/prompt-regression.yml`。[GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier) · [Action 输入与权限](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
@@ -139,7 +155,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.3.0
+      - uses: emmy470/promptbarrier@v0.4.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -182,10 +198,11 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 
 - [x] `gate.yaml`、OpenAI 兼容端点、确定性断言和可选的模型评审
 - [x] 基线对比、质量／费用／延迟门禁和四种报告格式
-- [x] GitHub Action 与 PR 报告、三平台独立程序
+- [x] GitHub Action 与 PR 报告、四平台独立程序
 - [x] 客服摘要示例和 GitHub 门禁演示
 - [x] Agent 多步流程评测、mock 工具与工具调用序列断言
 - [x] 从现有提示词文件生成用例骨架
+- [x] 直接引用提示词源文件，并在源文件变化时更新用例指纹
 
 ## 许可、贡献与中文文档
 

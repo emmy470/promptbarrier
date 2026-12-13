@@ -40,6 +40,12 @@ def write_config(directory: Path, document: dict[str, Any]) -> Path:
     return path
 
 
+def use_content_file(document: dict[str, Any], reference: object) -> None:
+    message = document["cases"][0]["input"]["messages"][0]
+    del message["content"]
+    message["content_file"] = reference
+
+
 def test_loads_example() -> None:
     config = load_config(EXAMPLE)
 
@@ -53,6 +59,123 @@ def test_loads_example() -> None:
     assert config.thresholds.min_pass_rate == 0.95
     assert config.thresholds.fail_on_critical_tag is True
     assert config.baseline == "gate.baseline.json"
+
+
+def test_content_file_resolves_from_config_directory_and_uses_utf8_bom(
+    tmp_path: Path,
+    document: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "system.md").write_bytes(BOM_UTF8 + "合成系统提示词\n".encode())
+    use_content_file(document, "prompts/system.md")
+    path = write_config(tmp_path, document)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    config = load_config(path)
+    message = config.cases[0].input.messages[0]
+
+    assert message.content == "合成系统提示词\n"
+    assert message.content_file == "prompts/system.md"
+    assert message.model_dump() == {
+        "role": "user",
+        "content": "合成系统提示词\n",
+    }
+
+
+@pytest.mark.parametrize(
+    ("content", "content_file"),
+    [
+        ("合成文本", "prompts/system.md"),
+        (None, None),
+    ],
+)
+def test_content_and_content_file_are_mutually_exclusive(
+    tmp_path: Path,
+    document: dict[str, Any],
+    content: str | None,
+    content_file: str | None,
+) -> None:
+    message = document["cases"][0]["input"]["messages"][0]
+    message["content"] = content
+    message["content_file"] = content_file
+
+    with pytest.raises(ConfigError) as result:
+        load_config(write_config(tmp_path, document))
+
+    assert "cases[0].input.messages[0].content" in str(result.value)
+    assert "content 与 content_file 须且只能填写一个" in str(result.value)
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "/outside.md",
+        r"C:\outside.md",
+        "../outside.md",
+        "prompts\\system.md",
+        "prompts/system.json",
+        "missing.md",
+    ],
+)
+def test_content_file_rejects_unsafe_or_unsupported_paths(
+    tmp_path: Path, document: dict[str, Any], reference: str
+) -> None:
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "system.md").write_text("合成提示词", encoding="utf-8")
+    (prompts / "system.json").write_text("{}", encoding="utf-8")
+    use_content_file(document, reference)
+
+    with pytest.raises(ConfigError) as result:
+        load_config(write_config(tmp_path, document))
+
+    assert "cases[0].input.messages[0].content_file" in str(result.value)
+    assert "content_file" in str(result.value)
+
+
+@pytest.mark.parametrize("through_directory", [False, True])
+def test_content_file_rejects_symbolic_links(
+    tmp_path: Path, document: dict[str, Any], through_directory: bool
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "system.md").write_text("外部提示词", encoding="utf-8")
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    try:
+        if through_directory:
+            (prompts / "linked").symlink_to(outside, target_is_directory=True)
+            reference = "prompts/linked/system.md"
+        else:
+            (prompts / "linked.md").symlink_to(outside / "system.md")
+            reference = "prompts/linked.md"
+    except OSError as exc:
+        pytest.skip(f"无法在当前运行环境创建符号链接（{type(exc).__name__}）")
+    use_content_file(document, reference)
+
+    with pytest.raises(ConfigError, match="不得经过符号链接或 Windows 目录联接"):
+        load_config(write_config(tmp_path, document))
+
+
+def test_content_file_requires_utf8_and_a_regular_file(
+    tmp_path: Path, document: dict[str, Any]
+) -> None:
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    (prompts / "invalid.txt").write_bytes(b"\xff")
+    use_content_file(document, "prompts/invalid.txt")
+
+    with pytest.raises(ConfigError, match="须使用 UTF-8"):
+        load_config(write_config(tmp_path, document))
+
+    (prompts / "looks-like.md").mkdir()
+    document["cases"][0]["input"]["messages"][0]["content_file"] = "prompts/looks-like.md"
+    with pytest.raises(ConfigError, match="须指向普通文件"):
+        load_config(write_config(tmp_path, document))
 
 
 def test_default_path_accepts_utf8_bom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

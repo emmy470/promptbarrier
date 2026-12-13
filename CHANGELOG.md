@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.4.0 · 2026-12-13
+
+- 新增 `input.messages[].content_file`。路径相对 `gate.yaml` 解析，只允许配置目录内的 UTF-8 `.md`、`.txt` 和 `.prompt` 普通文件，拒绝绝对路径、越界、反斜杠、符号链接与 Windows 目录联接。
+- 文件文本在加载配置时进入消息并发送给模型端点，`content_file` 本身不会进入 API 请求。源文件内容和引用路径共同参与 `cases_digest`，源文件修改后触发基线指纹告警。
+- 既有 `content` 配置和 v1 基线保持兼容，纯内联配置的原用例摘要不变。
+- 新增 `promptbarrier init --file-references`，从已有提示词生成安全相对路径引用；默认初始化仍生成内联快照。新增合成示例覆盖源文件修改和基线告警。[接入示例](https://github.com/emmy470/promptbarrier/tree/v0.4.0/examples/file-references)
+
 ## v0.3.0 · 2026-12-10
 
 - 新增 `promptbarrier init`。递归扫描已有 UTF-8 提示词文件，将 `{{ name }}` 变量列入用例描述，并为每个文件生成一条 v1 配置骨架。已有输出文件受到保护。

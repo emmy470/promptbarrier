@@ -46,10 +46,17 @@ def init(
     output: Annotated[Path, typer.Option("--output", help="新建 YAML 骨架的路径。")] = Path(
         "gate.yaml"
     ),
+    file_references: Annotated[
+        bool,
+        typer.Option(
+            "--file-references",
+            help="在生成的用例中引用提示词源文件，源文件改动会直接进入门禁。",
+        ),
+    ] = False,
 ) -> None:
     """扫描提示词目录、提取变量并生成回归用例骨架。"""
     try:
-        count = init_config(prompt_dir, output)
+        count = init_config(prompt_dir, output, use_file_references=file_references)
     except ConfigError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from None

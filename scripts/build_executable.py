@@ -83,6 +83,19 @@ def main() -> None:
             check=True,
             timeout=60,
         )
+        subprocess.run(
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                str(ROOT / "examples/file-references/run_mock.py"),
+                "--executable",
+                str(binary),
+            ],
+            cwd=ROOT,
+            check=True,
+            timeout=60,
+        )
         shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         copy_dependency_licenses(payload / "licenses")
         asset = shutil.make_archive(

@@ -18,7 +18,13 @@ except ConfigError as error:
 
 `promptbarrier init` 默认从 `prompts/` 生成 `gate.yaml`。使用 `--prompt-dir DIR` 和 `--output FILE` 可指定路径。命令保留已有的输出文件，输出路径的父目录须存在。
 
-扫描递归进入子目录，读取非空的 UTF-8 `.md`、`.txt` 和 `.prompt` 文件，支持 BOM 及大写扩展名，并跳过扫描目录内的符号链接与 Windows 目录联接。每个文件按相对路径排序并生成一条用例，路径含扩展名并用 `/` 分隔，作为用例 ID。原文复制到 `input.messages[0].content`，默认角色为 `user`。修改源提示词后，将改动同步到对应的用例文本。
+扫描递归进入子目录，读取非空的 UTF-8 `.md`、`.txt` 和 `.prompt` 文件，支持 BOM 及大写扩展名，并跳过扫描目录内的符号链接与 Windows 目录联接。每个文件按相对路径排序并生成一条用例，路径含扩展名并用 `/` 分隔，作为用例 ID。默认把原文复制到 `input.messages[0].content`，生成不依赖外部文件的内联快照。
+
+追加 `--file-references` 后，消息改为引用源文件。输出配置目录必须是提示词目录本身或其祖先目录，使每条引用都能保持在配置目录内。路径使用 `/` 分隔并相对配置文件。
+
+```shell
+promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
+```
 
 简单占位符 `{{ name }}` 的名称可以使用 ASCII 字母、数字和下划线，首字符为字母或下划线。变量去重后按首次出现的顺序写入 `description`。以 `\{{` 开头的文本及复杂模板表达式保留原文。请在生成的消息中填写测试值，并设置模型端点和每条 `assert`。骨架中的 `model` 和 `assert.value` 为 `null`，配置校验会在向端点发送请求前指出待填字段。[完整接入示例](../examples/init-from-prompts/README.md)
 
@@ -39,8 +45,27 @@ except ConfigError as error:
 
 - 端点填写 `name`、`provider: openai-compatible`、`base_url` 和 `model`。基础地址使用 HTTP 或 HTTPS，凭据由 `api_key_env` 声明的环境变量提供。无需认证的端点可省略 `api_key_env`，也可填 `null` 或 `""`。
 - `price_per_1k_input` 和 `price_per_1k_output` 可各自省略，填写时使用非负数，单位为 USD / 千 token。
-- 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色与文本，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
+- 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色和 `content` 或 `content_file` 之一，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
 - `description` 和 `tags` 可省略。`weight` 为正整数，默认 `1`。`expect` 默认为 `pass`，可设为 `fail` 来验证断言失败的情形。断言结果与 `expect` 一致时用例通过。
+
+### 提示词源文件引用
+
+`content` 与 `content_file` 在每条消息中必须且只能填写一个。文件路径相对 `gate.yaml` 所在目录解析，不依赖命令的当前工作目录。
+
+```yaml
+- role: system
+  content_file: prompts/support-system.md
+- role: user
+  content: 合成工单 DEMO-2048：退款已到账。
+```
+
+- 只接受配置目录内的相对路径。绝对路径、使用反斜杠的路径、包含 `..` 的路径、符号链接、Windows 目录联接和非普通文件会被拒绝。
+- 文件扩展名仅支持 `.md`、`.txt` 和 `.prompt`，大小写不敏感。文件须使用 UTF-8，可带 BOM。内容按原样进入消息，保留空格和换行。
+- `load_config()` 在加载时读取文件并填入消息的 `content`。发送给 OpenAI 兼容端点的请求不包含 `content_file` 字段。
+- 源文件的实际文本和 `content_file` 路径都参与 `cases_digest`。只改源文件而不改路径，也会使指纹变化并触发基线告警。
+- 既有只使用 `content` 的配置保持原有 v1 摘要。新增字段的默认值不会改变已有基线指纹。[合成示例](../examples/file-references/README.md)
+
+修改被引用文件后先运行 `promptbarrier run` 检查行为，再用 `promptbarrier baseline update` 接受新指纹和输出基线。基线告警本身不阻断门禁，是否阻断仍由断言和阈值决定。
 
 ### OpenAI 兼容文本请求
 
@@ -132,7 +157,7 @@ reports = {
 
 `build_baseline(config, results)` 将同一配置的完整评测结果生成 v1 基线。每个端点与用例组合需要一个 `pass` 或 `fail` 判定。文件保存带时区的生成时间、用例指纹、端点汇总和逐用例结果。逐用例记录包含状态、耗时、token 数、费用估算及回复指纹。
 
-- `cases_digest` 对规范化后的用例定义计算 SHA-256。用例按 ID 排序，标签去重排序，JSON 对象键统一排序。用例字段、消息顺序、文本中的空白和换行参与计算。
+- `cases_digest` 对规范化后的用例定义计算 SHA-256。用例按 ID 排序，标签去重排序，JSON 对象键统一排序。用例字段、消息顺序、文件引用路径、读取后的文本及文本中的空白和换行参与计算。只使用内联 `content` 的既有配置保持原指纹。
 - 文本用例的 `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。Agent 用例将最终文本及按顺序记录的工具名、参数一并计算指纹。两种指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
 - 端点通过率按用例权重计算。P95 取升序延迟中位于第 `ceil(0.95 × 用例数)` 的值。费用按被测端点的输入和输出 token 与各自的千 token 单价估算，单例和端点总额分别按原始估算四舍五入到 6 位小数。缺少任一用量或单价时，费用保留为 `null`。
 

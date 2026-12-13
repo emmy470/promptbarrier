@@ -1,27 +1,27 @@
 # 独立可执行文件
 
-从 Release 下载对应归档及 `SHA256SUMS.txt`。每个归档包含一个命令行可执行文件和许可证，解压即可在终端运行。[v0.3.0 下载页](https://github.com/emmy470/promptbarrier/releases/tag/v0.3.0)
+从 Release 下载对应归档及 `SHA256SUMS.txt`。每个归档包含一个命令行可执行文件和许可证，解压即可在终端运行。[v0.4.0 下载页](https://github.com/emmy470/promptbarrier/releases/tag/v0.4.0)
 
 | 平台 | 归档 | 构建与验证环境 |
 | --- | --- | --- |
-| Windows x64 | `promptbarrier-0.3.0-windows-x64.zip` | Windows Server 2022 |
-| Linux x64 | `promptbarrier-0.3.0-linux-x64.tar.gz` | Ubuntu 22.04，glibc 2.35 |
-| macOS Apple Silicon | `promptbarrier-0.3.0-macos-arm64.tar.gz` | macOS 15 arm64 |
-| macOS Intel | `promptbarrier-0.3.0-macos-x64.tar.gz` | macOS 15 x64 |
+| Windows x64 | `promptbarrier-0.4.0-windows-x64.zip` | Windows Server 2022 |
+| Linux x64 | `promptbarrier-0.4.0-linux-x64.tar.gz` | Ubuntu 22.04，glibc 2.35 |
+| macOS Apple Silicon | `promptbarrier-0.4.0-macos-arm64.tar.gz` | macOS 15 arm64 |
+| macOS Intel | `promptbarrier-0.4.0-macos-x64.tar.gz` | macOS 15 x64 |
 
 Windows 用 PowerShell 核对 ZIP 的 SHA-256 与清单中对应一行，然后解压运行。
 
 ```powershell
-Get-FileHash .\promptbarrier-0.3.0-windows-x64.zip -Algorithm SHA256
-Expand-Archive .\promptbarrier-0.3.0-windows-x64.zip -DestinationPath .\promptbarrier-bin
+Get-FileHash .\promptbarrier-0.4.0-windows-x64.zip -Algorithm SHA256
+Expand-Archive .\promptbarrier-0.4.0-windows-x64.zip -DestinationPath .\promptbarrier-bin
 .\promptbarrier-bin\promptbarrier.exe --version
 ```
 
 Linux 和 macOS 用 `shasum -a 256 文件名` 或 `sha256sum 文件名` 与同名校验值比对。以下为 Linux x64 示例，macOS 换成对应架构的归档名。
 
 ```sh
-sha256sum promptbarrier-0.3.0-linux-x64.tar.gz
-tar -xzf promptbarrier-0.3.0-linux-x64.tar.gz
+sha256sum promptbarrier-0.4.0-linux-x64.tar.gz
+tar -xzf promptbarrier-0.4.0-linux-x64.tar.gz
 ./promptbarrier --version
 ```
 

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable, Iterator
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from jsonschema import Draft202012Validator
@@ -27,6 +28,8 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import InitErrorDetails
+
+from promptbarrier.prompt_files import PromptFileError, read_prompt_content
 
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 UnitFraction = Annotated[float, Field(ge=0, le=1)]
@@ -76,7 +79,34 @@ class Endpoint(_ConfigModel):
 
 class Message(_ConfigModel):
     role: Literal["system", "user", "assistant"]
-    content: str
+    content: str | None = None
+    content_file: NonBlank | None = Field(default=None, exclude=True)
+
+    @model_validator(mode="after")
+    def resolve_content(self, info: ValidationInfo) -> Self:
+        if (self.content is None) == (self.content_file is None):
+            raise ValidationError.from_exception_data(
+                type(self).__name__,
+                [_issue_at(("content",), "content 与 content_file 须且只能填写一个")],
+            )
+        if self.content_file is None:
+            return self
+
+        context = info.context or {}
+        base_dir = context.get("content_base_dir")
+        if not isinstance(base_dir, Path):
+            raise ValidationError.from_exception_data(
+                type(self).__name__,
+                [_issue_at(("content_file",), "content_file 只能通过 load_config 加载")],
+            )
+        try:
+            self.content = read_prompt_content(base_dir, self.content_file)
+        except PromptFileError as exc:
+            raise ValidationError.from_exception_data(
+                type(self).__name__,
+                [_issue_at(("content_file",), str(exc))],
+            ) from None
+        return self
 
 
 class MockTool(_ConfigModel):
