@@ -15,6 +15,7 @@
 
 安装 uv 后，在克隆的仓库根目录运行一条命令。uv 会按锁文件准备 Python 3.11 环境和依赖。[uv 安装](https://docs.astral.sh/uv/getting-started/installation/)
 
+<!-- docexec: timeout 180 -->
 ```shell
 uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 ```
@@ -25,12 +26,14 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 
 配置以 DeepSeek 的 `deepseek-flash` 为例。将自备 API 密钥设为环境变量 `PROMPTBARRIER_SUPPORT_API_KEY`，然后在仓库根目录运行。使用其他 OpenAI 兼容服务时，按服务商修改 `base_url` 和 `model`。[DeepSeek API 接入文档](https://api-docs.deepseek.com/zh-cn/)
 
+<!-- docexec: skip; skip-reason "requires a paid model endpoint" -->
 ```shell
 uv run --locked --python 3.11 promptbarrier run --config examples/support-summary/gate.yaml
 ```
 
 报告反映端点当次的实际输出。确认结果后，可为该模型建立基线 `examples/support-summary/gate.baseline.json`。需要估算费用时，在端点中填写服务商的输入和输出千 token 单价。[门禁和费用字段](../../docs/gate-config.md#门槛)
 
+<!-- docexec: skip; skip-reason "writes a live baseline after a paid model run" -->
 ```shell
 uv run --locked --python 3.11 promptbarrier baseline update --config examples/support-summary/gate.yaml --reason "初始化客服摘要基线"
 ```
