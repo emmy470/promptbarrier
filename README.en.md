@@ -1,0 +1,220 @@
+<p align="right">
+  <a href="https://github.com/emmy470/promptbarrier/blob/main/README.md">简体中文</a> |
+  <a href="https://github.com/emmy470/promptbarrier/blob/main/README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/logo.svg" width="112" alt="promptbarrier Logo">
+</p>
+
+# promptbarrier · Regression gates for prompts and agents
+
+**Define regression cases for prompts and agents in YAML, then check output quality, cost, and latency in GitHub pull requests.**
+
+[![CI](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml?query=branch%3Amain)
+[![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](https://github.com/emmy470/promptbarrier/blob/main/LICENSE)
+
+[![A PR gate changes from passing to failing after the email-handling instruction in a synthetic support ticket is changed, then passes again after the instruction is restored.](https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/promptbarrier-demo.gif)](https://github.com/emmy470/promptbarrier/pull/20)
+
+The recording shows three GitHub Actions checks from the same test PR before the project was renamed. Evaluation uses synthetic tickets and a local mock endpoint.[View the test PR](https://github.com/emmy470/promptbarrier/pull/20)
+
+Detailed guides are currently available in Simplified Chinese.
+
+## Installation
+
+Install the CLI from PyPI with Python 3.11 or newer.[PyPI project](https://pypi.org/project/promptbarrier/) · [pipx installation](https://pipx.pypa.io/stable/installation/)
+
+```shell
+pipx install promptbarrier
+promptbarrier --version
+```
+
+You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
+
+```shell
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.4.0"
+```
+
+GitHub Releases provide standalone executables for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.4.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.4.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.4.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+
+## Quick start
+
+If your repository already contains prompt files, generate a case skeleton from `prompts/`.
+
+```shell
+promptbarrier init --prompt-dir prompts --output gate.yaml
+```
+
+Complete the endpoint, variable test values, and assertions, then run `promptbarrier run` for the first time. The key-free synthetic example reproduces the full path from existing files to the first successful CI gate.[Initialization and first CI run](examples/init-from-prompts/README.md)
+
+If source prompt changes should enter the regression gate automatically, make the generated cases reference the source files with `content_file`.[Direct prompt-file references](examples/file-references/README.md)
+
+```shell
+promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
+```
+
+File paths are resolved relative to `gate.yaml`. Absolute paths, directory escapes, symbolic links, Windows junctions, and non-UTF-8 files produce configuration errors before evaluation begins.
+
+After cloning the repository, run the support-summary example with one uv command. Four synthetic tickets cover a logistics follow-up, a refund pending review, invoice-summary privacy, and a missing next action. Mock mode requires no model key.[Support-summary example](https://github.com/emmy470/promptbarrier/tree/main/examples/support-summary)
+
+```shell
+git clone https://github.com/emmy470/promptbarrier.git
+cd promptbarrier
+uv run --locked --python 3.11 python examples/support-summary/run_mock.py
+```
+
+The command should report `通过 4 | 失败 0 | 错误 0` (`4 passed, 0 failed, 0 errors`) and gate exit code `0`. Add `--format json` for a structured report.
+
+You can also exercise the synthetic multi-step refund flow below. It looks up the order before the refund policy by default. Adding `--scenario wrong-order --format junit` triggers the gate and points to the first unexpected tool call.[Multi-step regression example](examples/agent-tools/README.md)
+
+```shell
+uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
+```
+
+## What it solves
+
+| Change | Check before adoption | Check after adoption |
+| --- | --- | --- |
+| Edit a support-summary prompt | Review JSON shape and contact details manually | Use JSON Schema to check fields and content, with the failing ticket identified |
+| Switch models | Compare quality and cost across separate run records | Compare weighted pass rate, P95 latency, and estimated cost against endpoint baselines |
+| Review a prompt PR | Search logs for failing cases and causes | Read one report in the Job Summary and same-repository PR comment, then enforce it as a required check |
+
+## Core commands
+
+| Command | Purpose |
+| --- | --- |
+| `promptbarrier init --prompt-dir prompts --output gate.yaml` | Scan existing prompt files, list variables, and generate snapshot-based case skeletons |
+| `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | Generate case skeletons that reference prompt source files directly |
+| `promptbarrier run --config gate.yaml` | Run assertions and thresholds. Supports `--endpoint`, `--tag`, `--concurrency`, and `--format` |
+| `promptbarrier baseline update --config gate.yaml --reason "description"` | Evaluate all cases and record a new baseline with an update reason |
+| `promptbarrier compare --base before.json --head after.json` | Produce an offline endpoint and case diff for two baselines |
+| `promptbarrier --help` | Show commands and options |
+
+Reports support terminal text, Markdown, JSON, and JUnit.[Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
+
+## Configuration example
+
+Save the following configuration as `gate.yaml`. The example uses DeepSeek's OpenAI-compatible endpoint. Set your key as `MODEL_API_KEY`, then run `promptbarrier run --config gate.yaml`. Replace `base_url` and `model` when using another endpoint.[Configuration and assertions](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md) · [Full support-summary configuration](https://github.com/emmy470/promptbarrier/blob/main/examples/support-summary/gate.yaml)
+
+```yaml
+version: 1
+defaults:
+  timeout_s: 60
+  max_tokens: 4096
+endpoints:
+  - name: support-summary
+    provider: openai-compatible
+    base_url: https://api.deepseek.com
+    model: deepseek-flash
+    api_key_env: MODEL_API_KEY
+cases:
+  - id: invoice-resend
+    tags: [critical]
+    input:
+      messages:
+        - role: system
+          content: Return only a JSON object with a summary field. Summarize confirmed progress in Chinese and omit email addresses.
+        - role: user
+          content: The customer did not receive an electronic invoice. Support found the invoice record and scheduled a resend for today.
+    assert:
+      type: json_schema
+      json_schema:
+        type: object
+        required: [summary]
+        additionalProperties: false
+        properties:
+          summary:
+            type: string
+            minLength: 1
+            not: {pattern: "@"}
+thresholds:
+  fail_on_critical_tag: true
+```
+
+To track a separate prompt file in the repository, replace `content` with `content_file`. A message must contain exactly one of them, and the path is relative to the configuration directory.
+
+```yaml
+- role: system
+  content_file: prompts/support-system.md
+```
+
+## CI integration
+
+Create a baseline with `promptbarrier baseline update --config gate.yaml --reason "Create the CI baseline"`, commit the configuration and `gate.baseline.json`, then provide `MODEL_API_KEY` in Actions secrets. Save the workflow below as `.github/workflows/prompt-regression.yml`.[GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier) · [Action inputs and permissions](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+
+```yaml
+name: Prompt regression
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  prompt-gate:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: emmy470/promptbarrier@v0.4.0
+        with:
+          config: gate.yaml
+          require_baseline: "true"
+          comment: "true"
+        env:
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+```
+
+The Action writes the same report to the Job Summary and a PR comment, then marks the check according to the exit code. Make `prompt-gate` a required check on the target branch to block merges when the gate fails.
+
+## Project self-check
+
+This repository tests its own GitHub Action with four synthetic support tickets. A mock endpoint follows the email-handling instruction in the prompt and returns invoice summaries while keeping the same assertions and thresholds across the experiment.[Test PR #20](https://github.com/emmy470/promptbarrier/pull/20)
+
+| Prompt | Weighted pass rate | PR check |
+| --- | ---: | --- |
+| Omit customer email | 100% | [Passed, exit code 0](https://github.com/emmy470/promptbarrier/actions/runs/48207218841) |
+| Keep customer email | 75% | [Failed, `invoice-resend` triggered the critical-case gate](https://github.com/emmy470/promptbarrier/actions/runs/48207376505) |
+| Restore the instruction to omit email | 100% | [Passed, exit code 0](https://github.com/emmy470/promptbarrier/actions/runs/48207493500) |
+
+## How it differs
+
+| Tool | Best fit |
+| --- | --- |
+| `promptbarrier` | Run prompt regressions in PRs with a Python tool and YAML, compare endpoint baselines, and check quality, cost, and latency |
+| `pytest` | Write unit and integration tests in Python, with fixtures managing test dependencies and state |
+| Promptfoo | Configure multiple models and assertions for evaluation matrices, comparisons, and red-team testing |
+
+[Detailed Promptfoo comparison](https://github.com/emmy470/promptbarrier/blob/main/docs/faq.md) · [pytest documentation](https://docs.pytest.org/en/stable/) · [Promptfoo documentation](https://www.promptfoo.dev/docs/intro/)
+
+## FAQ
+
+**Is a model key always required?** Local mocks and help commands run without one. For a real model, provide the value named by the endpoint's `api_key_env`.
+
+**How is cost estimated?** Multiply input and output token counts returned by the tested endpoint by their per-thousand-token prices.[Cost formula and example](https://github.com/emmy470/promptbarrier/blob/main/docs/faq.md)
+
+**How should I interpret CI results?** Exit code `0` passes, `1` fails a gate, `2` reports a configuration error, and `3` reports an execution error. The report retains case-level status and diagnostics.[Exit codes and filtering](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
+
+## Roadmap
+
+- [x] `gate.yaml`, OpenAI-compatible endpoints, deterministic assertions, and optional model judging
+- [x] Baseline comparisons, quality/cost/latency gates, and four report formats
+- [x] GitHub Action with PR reports and standalone executables for four platforms
+- [x] Support-summary example and GitHub gate demonstration
+- [x] Multi-step agent evaluation, mock tools, and tool-sequence assertions
+- [x] Case skeleton generation from existing prompt files
+- [x] Direct prompt-file references with case fingerprints that change when source files change
+
+## License, contributions, and documentation
+
+The project uses the MIT License.[License](https://github.com/emmy470/promptbarrier/blob/main/LICENSE) · [Contributing guide](https://github.com/emmy470/promptbarrier/blob/main/CONTRIBUTING.md) · [Documentation](https://github.com/emmy470/promptbarrier/blob/main/docs) · [FAQ](https://github.com/emmy470/promptbarrier/blob/main/docs/faq.md) · [CHANGELOG](https://github.com/emmy470/promptbarrier/blob/main/CHANGELOG.md)
+
+### Author and acknowledgements
+
+GitHub:[https://github.com/emmy470](https://github.com/emmy470) | Gitee:[https://gitee.com/KingSleyF](https://gitee.com/KingSleyF)
