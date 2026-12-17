@@ -1,3 +1,8 @@
+<p align="right">
+  <a href="https://github.com/emmy470/promptbarrier/blob/main/README.md">简体中文</a> |
+  <a href="https://github.com/emmy470/promptbarrier/blob/main/README.en.md">English</a>
+</p>
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/logo.svg" width="112" alt="promptbarrier Logo">
 </p>
