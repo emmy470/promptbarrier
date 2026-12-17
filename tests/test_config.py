@@ -204,15 +204,40 @@ def test_defaults_without_resolving_key_env(tmp_path: Path, document: dict[str, 
         "temperature": 0.0,
         "max_tokens": 1024,
         "concurrency": 8,
+        "samples": 1,
     }
     assert config.thresholds.min_pass_rate is None
+    assert config.thresholds.min_sample_pass_rate == 1.0
     assert config.thresholds.fail_on_critical_tag is False
     assert config.endpoints[0].api_key_env == "SYNTHETIC_MODEL_KEY"
     assert config.endpoints[0].price_per_1k_input == 0
     assert config.endpoints[0].price_per_1k_output is None
     assert config.cases[0].weight == 1
+    assert config.cases[0].samples is None
     assert config.cases[0].expect == "pass"
     assert config.baseline is None
+
+
+def test_sampling_config_supports_global_default_case_override_and_sample_threshold(
+    tmp_path: Path, document: dict[str, Any]
+) -> None:
+    document["defaults"] = {"samples": 3}
+    document["cases"][0]["samples"] = 2
+    document["thresholds"] = {"min_sample_pass_rate": 0.67}
+    document["cases"].append(
+        {
+            "id": "inherits-default",
+            "input": {"messages": [{"role": "user", "content": "Return OK"}]},
+            "assert": {"type": "exact", "value": "OK"},
+        }
+    )
+
+    config = load_config(write_config(tmp_path, document))
+
+    assert config.defaults.samples == 3
+    assert config.cases[0].samples == 2
+    assert config.cases[1].samples is None
+    assert config.thresholds.min_sample_pass_rate == 0.67
 
 
 @pytest.mark.parametrize(
@@ -276,6 +301,9 @@ def test_judge_can_reference_named_endpoint(tmp_path: Path, document: dict[str, 
         (("defaults",), {"timeout_s": 0}, "defaults.timeout_s"),
         (("defaults",), {"concurrency": "2"}, "defaults.concurrency"),
         (("defaults",), {"temperature": float("inf")}, "defaults.temperature"),
+        (("defaults",), {"samples": 0}, "defaults.samples"),
+        (("defaults",), {"samples": "3"}, "defaults.samples"),
+        (("defaults",), {"samples": True}, "defaults.samples"),
         (("endpoints",), [], "endpoints"),
         (("endpoints", 0, "provider"), "other", "endpoints[0].provider"),
         (("endpoints", 0, "base_url"), "file:///demo", "endpoints[0].base_url"),
@@ -292,6 +320,9 @@ def test_judge_can_reference_named_endpoint(tmp_path: Path, document: dict[str, 
         (("cases", 0, "input", "messages"), [], "cases[0].input.messages"),
         (("cases", 0, "input", "messages", 0, "role"), "tool", "cases[0].input.messages[0].role"),
         (("cases", 0, "weight"), 0, "cases[0].weight"),
+        (("cases", 0, "samples"), 0, "cases[0].samples"),
+        (("cases", 0, "samples"), "2", "cases[0].samples"),
+        (("cases", 0, "samples"), False, "cases[0].samples"),
         (("cases", 0, "expect"), "unknown", "cases[0].expect"),
         (("cases", 0, "assert"), {}, "cases[0].assert.type"),
         (("cases", 0, "assert"), {"type": "unknown"}, "cases[0].assert.type"),
@@ -323,6 +354,9 @@ def test_judge_can_reference_named_endpoint(tmp_path: Path, document: dict[str, 
             "cases[0].assert.min_score",
         ),
         (("thresholds",), {"min_pass_rate": 1.01}, "thresholds.min_pass_rate"),
+        (("thresholds",), {"min_sample_pass_rate": -0.01}, "thresholds.min_sample_pass_rate"),
+        (("thresholds",), {"min_sample_pass_rate": 1.01}, "thresholds.min_sample_pass_rate"),
+        (("thresholds",), {"min_sample_pass_rate": "0.67"}, "thresholds.min_sample_pass_rate"),
         (("thresholds",), {"max_case_cost_usd": -0.01}, "thresholds.max_case_cost_usd"),
         (
             ("thresholds",),

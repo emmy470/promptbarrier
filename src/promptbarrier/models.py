@@ -1,10 +1,12 @@
 """Typed declarations for the version 1 gate configuration and baseline."""
 
+import json
 import re
 from collections.abc import Iterable, Iterator
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, cast
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -21,10 +23,12 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
+    SerializerFunctionWrapHandler,
     StringConstraints,
     ValidationError,
     ValidationInfo,
     field_validator,
+    model_serializer,
     model_validator,
 )
 from pydantic_core import InitErrorDetails
@@ -48,6 +52,7 @@ class Defaults(_ConfigModel):
     temperature: Annotated[float, Field(ge=0, le=2)] = 0.0
     max_tokens: PositiveInt = 1024
     concurrency: PositiveInt = 8
+    samples: PositiveInt = 1
 
 
 class Endpoint(_ConfigModel):
@@ -195,6 +200,7 @@ class Case(_ConfigModel):
     description: str | None = None
     tags: list[NonBlank] = Field(default_factory=list)
     weight: PositiveInt = 1
+    samples: PositiveInt | None = None
     input: CaseInput
     assertion: Assertion = Field(alias="assert")
     expect: Literal["pass", "fail"] = "pass"
@@ -218,6 +224,7 @@ class Case(_ConfigModel):
 
 class Thresholds(_ConfigModel):
     min_pass_rate: UnitFraction | None = None
+    min_sample_pass_rate: UnitFraction = 1.0
     max_case_cost_usd: NonNegativeFloat | None = None
     max_total_cost_increase_pct: NonNegativeFloat | None = None
     max_p95_latency_ms: PositiveFloat | None = None
@@ -265,12 +272,59 @@ class BaselineTokens(_ConfigModel):
     output: NonNegativeInt | None
 
 
-class BaselineCase(_ConfigModel):
+class BaselineSample(_ConfigModel):
     status: Literal["pass", "fail"]
+    latency_ms: NonNegativeFloat
+    output_digest: Sha256Digest
+
+
+class BaselineCase(_ConfigModel):
+    status: Literal["pass", "fail", "flaky"]
     latency_ms: NonNegativeFloat
     tokens: BaselineTokens
     cost_usd: NonNegativeFloat | None
     output_digest: Sha256Digest
+    sample_count: PositiveInt | None = None
+    passed_samples: NonNegativeInt | None = None
+    samples: Annotated[list[BaselineSample], Field(min_length=2)] | None = None
+
+    @model_validator(mode="after")
+    def check_sample_metadata(self) -> Self:
+        metadata = (self.sample_count, self.passed_samples, self.samples)
+        if all(value is None for value in metadata):
+            if self.status == "flaky":
+                raise ValueError("flaky 基线用例须包含样本明细")
+            return self
+        if any(value is None for value in metadata):
+            raise ValueError("sample_count、passed_samples 与 samples 须同时填写")
+        assert self.sample_count is not None
+        assert self.passed_samples is not None
+        assert self.samples is not None
+        if self.sample_count != len(self.samples):
+            raise ValueError("sample_count 与 samples 数量不一致")
+        passed = sum(sample.status == "pass" for sample in self.samples)
+        if self.passed_samples != passed:
+            raise ValueError("passed_samples 与样本状态不一致")
+        if passed == len(self.samples):
+            expected_status = "pass"
+        elif passed == 0:
+            expected_status = "fail"
+        else:
+            expected_status = "flaky"
+        if self.status != expected_status:
+            raise ValueError("status 与样本状态不一致")
+        expected_digest = combine_output_digests([sample.output_digest for sample in self.samples])
+        if self.output_digest != expected_digest:
+            raise ValueError("output_digest 与样本指纹不一致")
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_case(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data = cast(dict[str, object], handler(self))
+        if self.sample_count is None:
+            for key in ("sample_count", "passed_samples", "samples"):
+                data.pop(key, None)
+        return data
 
 
 class BaselineEndpoint(_ConfigModel):
@@ -291,6 +345,12 @@ class Baseline(_ConfigModel):
     @classmethod
     def parse_created_at(cls, value: object) -> object:
         return datetime.fromisoformat(value) if isinstance(value, str) else value
+
+
+def combine_output_digests(digests: Iterable[str]) -> str:
+    """Hash ordered sample output digests into one deterministic fingerprint."""
+    payload = json.dumps(list(digests), ensure_ascii=True, separators=(",", ":"))
+    return f"sha256:{sha256(payload.encode('utf-8')).hexdigest()}"
 
 
 def _check_json_schema(title: str, value: dict[str, JsonValue]) -> None:

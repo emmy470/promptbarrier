@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from shutil import copytree
 
@@ -42,3 +43,35 @@ def test_support_summary_mock_runs_cli_gate(tmp_path: Path, leak_email: bool) ->
     assert "invoice@example.invalid" not in result.stdout
     assert (example / "gate.yaml").read_bytes() == config
     assert not (example / "gate.baseline.json").exists()
+
+
+def test_support_summary_mock_config_omits_optional_sampling_defaults(tmp_path: Path) -> None:
+    serve_dir = tmp_path / "serve"
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-I",
+            "-X",
+            "utf8",
+            str(EXAMPLE / "run_mock.py"),
+            "--serve-dir",
+            str(serve_dir),
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PROMPTBARRIER_SUPPORT_API_KEY": ""},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    gate_path = serve_dir / "gate.yaml"
+    try:
+        deadline = time.monotonic() + 10
+        while not gate_path.exists() and time.monotonic() < deadline:
+            assert process.poll() is None, "mock server exited before writing gate.yaml"
+            time.sleep(0.05)
+        assert gate_path.exists()
+        gate = json.loads(gate_path.read_text(encoding="utf-8"))
+        assert "samples" not in gate["defaults"]
+        assert "min_sample_pass_rate" not in gate["thresholds"]
+    finally:
+        process.terminate()
+        process.wait(timeout=10)

@@ -35,12 +35,12 @@ promptbarrier --version
 You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.4.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.5.0"
 ```
 
-GitHub Releases provide standalone executables for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.4.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.4.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Releases provide standalone executables for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.5.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.5.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.4.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.5.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## Quick start
 
@@ -145,6 +145,25 @@ To track a separate prompt file in the repository, replace `content` with `conte
   content_file: prompts/support-system.md
 ```
 
+## Stability sampling
+
+When model outputs vary, set a default sample count in `defaults.samples` or override it per case with `cases[].samples`. `thresholds.min_sample_pass_rate` controls whether an ordinary `flaky` case is accepted; the default requires every sample to pass.
+
+```yaml
+defaults:
+  samples: 3
+cases:
+  - id: invoice-resend
+    tags: [critical]  # Critical cases require all samples to pass
+    samples: 3
+    # Remaining case fields omitted
+thresholds:
+  min_sample_pass_rate: 0.67
+  fail_on_critical_tag: true
+```
+
+Each endpoint and case is sampled independently under the shared concurrency limit. The aggregate status is `pass` when every sample passes, `flaky` when some pass, `fail` when none pass, and `error` with exit code `3` when any sample ends in an execution error. For example, when 2 of 3 samples pass, `min_sample_pass_rate: 0.67` accepts an ordinary `flaky` case while a `critical` case still blocks. Tokens and estimated cost accumulate across all samples, while endpoint P95 uses all sample latencies. Terminal, Markdown, JSON, JUnit, and GitHub Action reports show the sample count, passed samples, and failing-sample diagnostics. The default single-sample `gate.yaml` and v1 baselines remain compatible. [Repeated sampling and flaky gates](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
+
 ## CI integration
 
 Create a baseline with `promptbarrier baseline update --config gate.yaml --reason "Create the CI baseline"`, commit the configuration and `gate.baseline.json`, then provide `MODEL_API_KEY` in Actions secrets. Save the workflow below as `.github/workflows/prompt-regression.yml`.[GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier) · [Action inputs and permissions](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
@@ -165,7 +184,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.4.0
+      - uses: emmy470/promptbarrier@v0.5.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -213,6 +232,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 - [x] Multi-step agent evaluation, mock tools, and tool-sequence assertions
 - [x] Case skeleton generation from existing prompt files
 - [x] Direct prompt-file references with case fingerprints that change when source files change
+- [x] Optional repeated sampling, `flaky` diagnostics, and sample-pass-rate gates
 
 ## License, contributions, and documentation
 

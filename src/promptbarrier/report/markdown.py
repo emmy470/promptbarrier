@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Iterator, Sequence
 
 from promptbarrier.baseline.diff import GateResult
-from promptbarrier.report.common import count_line, endpoint_rows, single_line
+from promptbarrier.report.common import count_line, endpoint_rows, is_sampled, single_line
 from promptbarrier.runner.evaluation import CaseResult
 
 # Keep dynamic values as text inside table cells.
@@ -28,21 +28,39 @@ def render_markdown(
                 )
             )
     lines.extend(("", "### 用例结果", ""))
-    lines.extend(
-        _table(
-            ("端点", "用例", "状态", "耗时（ms）", "说明"),
-            (
+    if is_sampled(results):
+        lines.extend(
+            _table(
+                ("端点", "用例", "状态", "通过样本", "耗时（ms，均值）", "说明"),
                 (
-                    _cell(result.execution.endpoint_name),
-                    _cell(result.execution.case_id),
-                    result.status.upper(),
-                    f"{result.execution.latency_ms:g}",
-                    _cell(result.reason or "—"),
-                )
-                for result in results
-            ),
+                    (
+                        _cell(result.execution.endpoint_name),
+                        _cell(result.execution.case_id),
+                        result.status.upper(),
+                        f"{result.passed_samples}/{result.total_samples}",
+                        f"{result.latency_ms:g}",
+                        _cell(result.reason or "—"),
+                    )
+                    for result in results
+                ),
+            )
         )
-    )
+    else:
+        lines.extend(
+            _table(
+                ("端点", "用例", "状态", "耗时（ms）", "说明"),
+                (
+                    (
+                        _cell(result.execution.endpoint_name),
+                        _cell(result.execution.case_id),
+                        result.status.upper(),
+                        f"{result.execution.latency_ms:g}",
+                        _cell(result.reason or "—"),
+                    )
+                    for result in results
+                ),
+            )
+        )
     if gate is not None and gate.issues:
         lines.extend(("", "### 门禁诊断", ""))
         lines.extend(

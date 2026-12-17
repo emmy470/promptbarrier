@@ -19,6 +19,7 @@ jobs:
         with:
           version: "0.12.5"
           python-version: "3.11"
+          enable-cache: false
 
       - uses: emmy470/docexec@v0.1
         with:

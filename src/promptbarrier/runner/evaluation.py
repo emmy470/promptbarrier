@@ -27,10 +27,12 @@ from promptbarrier.runner.executor import (
 )
 from promptbarrier.runner.llm_judge import evaluate_judge, judge_input
 from promptbarrier.runner.providers import ProviderResponseError
+from promptbarrier.sampling import CaseStatus, effective_samples
 
 
 @dataclass(frozen=True, slots=True)
-class CaseResult:
+class SampleResult:
+    sample: int
     execution: ExecutionResult
     expect: Literal["pass", "fail"]
     assertion: AssertionResult | None = None
@@ -59,9 +61,106 @@ class CaseResult:
         return self.assertion.reason or "用例预期断言失败，实际通过"
 
 
+@dataclass(frozen=True, slots=True)
+class CaseResult:
+    execution: ExecutionResult
+    expect: Literal["pass", "fail"]
+    assertion: AssertionResult | None = None
+    error: ExecutionError | None = None
+    judge: ExecutionResult | None = None
+    sample_results: tuple[SampleResult, ...] = ()
+
+    @property
+    def samples(self) -> tuple[SampleResult, ...]:
+        if self.sample_results:
+            return self.sample_results
+        return (
+            SampleResult(
+                sample=self.execution.sample,
+                execution=self.execution,
+                expect=self.expect,
+                assertion=self.assertion,
+                error=self.error,
+                judge=self.judge,
+            ),
+        )
+
+    @property
+    def total_samples(self) -> int:
+        return len(self.samples)
+
+    @property
+    def passed_samples(self) -> int:
+        return sum(sample.status == "pass" for sample in self.samples)
+
+    @property
+    def sample_pass_rate(self) -> float:
+        return self.passed_samples / self.total_samples
+
+    @property
+    def is_flaky(self) -> bool:
+        return self.status == "flaky"
+
+    @property
+    def latency_ms(self) -> float:
+        return sum(sample.execution.latency_ms for sample in self.samples) / self.total_samples
+
+    @property
+    def errors(self) -> tuple[ExecutionError, ...]:
+        return tuple(sample.error for sample in self.samples if sample.error is not None)
+
+    @property
+    def assertion_status(self) -> Literal["pass", "fail"] | None:
+        if self.total_samples == 1:
+            return self.samples[0].assertion_status
+        if any(sample.error is not None for sample in self.samples):
+            return None
+        statuses = {sample.assertion_status for sample in self.samples}
+        if statuses == {"pass"}:
+            return "pass"
+        if statuses == {"fail"}:
+            return "fail"
+        return None
+
+    @property
+    def status(self) -> CaseStatus:
+        if self.total_samples == 1:
+            sample_status = self.samples[0].status
+            return sample_status
+        if any(sample.error is not None for sample in self.samples):
+            return "error"
+        passed = self.passed_samples
+        if passed == self.total_samples:
+            return "pass"
+        if passed == 0:
+            return "fail"
+        return "flaky"
+
+    @property
+    def reason(self) -> str | None:
+        samples = self.samples
+        if len(samples) == 1:
+            return samples[0].reason
+        non_passed = [
+            (index, sample)
+            for index, sample in enumerate(samples, start=1)
+            if sample.status != "pass"
+        ]
+        if not non_passed:
+            return None
+        details = "；".join(
+            _sample_failure(index, len(samples), sample) for index, sample in non_passed
+        )
+        if any(sample.error is not None for _, sample in non_passed):
+            return details
+        if self.status == "flaky":
+            return f"失败样本：{details}"
+        return f"全部样本失败：{details}"
+
+
 def evaluation_error_code(results: Iterable[CaseResult]) -> Literal[2, 3] | None:
     """Distinguish configuration errors from other incomplete evaluations."""
-    kinds = {result.error.kind for result in results if result.error is not None}
+    kinds = {error.kind for result in results for error in result.errors}
     if "config" in kinds:
         return 2
     return 3 if kinds else None
@@ -114,40 +213,51 @@ async def evaluate(
         client,
         config.defaults,
         (
-            CompletionRequest(endpoint, case.id, case.input)
+            CompletionRequest(endpoint, case.id, case.input, sample)
             for endpoint in selected_endpoints
             for case in cases.values()
+            for sample in range(effective_samples(config.defaults, case))
         ),
     )
-    judge_requests: dict[tuple[str, str], CompletionRequest] = {}
+    judge_requests: dict[tuple[str, str, int], CompletionRequest] = {}
     for execution in executions:
         case = cases[execution.case_id]
         assertion = case.assertion
         if isinstance(assertion, JudgeAssertion) and execution.completion is not None:
-            judge_requests[execution.endpoint_name, case.id] = CompletionRequest(
+            judge_requests[execution.endpoint_name, case.id, execution.sample] = CompletionRequest(
                 endpoints[assertion.endpoint],
                 case.id,
                 judge_input(assertion, case.input, execution.completion.text),
+                execution.sample,
             )
     judge_results = await execute_requests(client, config.defaults, judge_requests.values())
     judges = dict(zip(judge_requests, judge_results, strict=True))
 
-    return [
-        _evaluate_case(
-            cases[execution.case_id],
-            execution,
-            judges.get((execution.endpoint_name, execution.case_id)),
+    grouped: dict[tuple[str, str], list[ExecutionResult]] = {}
+    for execution in executions:
+        grouped.setdefault((execution.endpoint_name, execution.case_id), []).append(execution)
+
+    results: list[CaseResult] = []
+    for (endpoint_name, case_id), group in grouped.items():
+        case = cases[case_id]
+        sample_results = tuple(
+            _evaluate_sample(
+                case,
+                execution,
+                judges.get((endpoint_name, case_id, execution.sample)),
+            )
+            for execution in group
         )
-        for execution in executions
-    ]
+        results.append(_aggregate_case(case, sample_results))
+    return results
 
 
-def _evaluate_case(
+def _evaluate_sample(
     case: Case, execution: ExecutionResult, judge: ExecutionResult | None
-) -> CaseResult:
+) -> SampleResult:
     error = execution.error or (judge.error if judge is not None else None)
     if error is not None:
-        return CaseResult(execution, case.expect, error=error, judge=judge)
+        return SampleResult(execution.sample, execution, case.expect, error=error, judge=judge)
 
     assert execution.completion is not None
     try:
@@ -161,9 +271,46 @@ def _evaluate_case(
             assert judge is not None and judge.completion is not None
             result = evaluate_judge(case.assertion, judge.completion.text)
     except ConfigError as exc:
-        return CaseResult(execution, case.expect, error=ExecutionError("config", str(exc)))
-    except ProviderResponseError as exc:
-        return CaseResult(
-            execution, case.expect, error=ExecutionError("response", str(exc)), judge=judge
+        return SampleResult(
+            execution.sample,
+            execution,
+            case.expect,
+            error=ExecutionError("config", str(exc)),
         )
-    return CaseResult(execution, case.expect, assertion=result, judge=judge)
+    except ProviderResponseError as exc:
+        return SampleResult(
+            execution.sample,
+            execution,
+            case.expect,
+            error=ExecutionError("response", str(exc)),
+            judge=judge,
+        )
+    return SampleResult(execution.sample, execution, case.expect, assertion=result, judge=judge)
+
+
+def _aggregate_case(case: Case, sample_results: tuple[SampleResult, ...]) -> CaseResult:
+    ordered = tuple(sorted(sample_results, key=lambda sample: sample.sample))
+    first = ordered[0]
+    errors = [sample.error for sample in ordered if sample.error is not None]
+    primary_error = next((error for error in errors if error.kind == "config"), None)
+    if primary_error is None and errors:
+        primary_error = errors[0]
+    return CaseResult(
+        first.execution,
+        case.expect,
+        assertion=first.assertion,
+        error=primary_error,
+        judge=first.judge,
+        sample_results=ordered,
+    )
+
+
+def _sample_failure(index: int, total: int, sample: SampleResult) -> str:
+    label = f"样本 {index}/{total}"
+    if sample.error is not None:
+        return f"{label} 执行失败：{sample.error.message}"
+    if sample.assertion is not None:
+        reason = sample.assertion.reason or "用例预期断言失败，实际通过"
+    else:
+        reason = "用例未获得有效断言结果"
+    return f"{label}：{reason}"
