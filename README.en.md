@@ -15,6 +15,7 @@
 [![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](https://github.com/emmy470/promptbarrier/blob/main/LICENSE)
+[![docs](https://github.com/emmy470/promptbarrier/actions/workflows/docexec.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/docexec.yml?query=branch%3Amain)
 
 [![A PR gate changes from passing to failing after the email-handling instruction in a synthetic support ticket is changed, then passes again after the instruction is restored.](https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/promptbarrier-demo.gif)](https://github.com/emmy470/promptbarrier/pull/20)
 
@@ -68,6 +69,8 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 ```
 
 The command should report `通过 4 | 失败 0 | 错误 0` (`4 passed, 0 failed, 0 errors`) and gate exit code `0`. Add `--format json` for a structured report.
+
+PR checks also run this mock example through `docexec`. Drift in the arguments or output makes the documentation check fail. Live model-endpoint and baseline-writing commands use explicit skip markers and do not run in CI.
 
 You can also exercise the synthetic multi-step refund flow below. It looks up the order before the refund policy by default. Adding `--scenario wrong-order --format junit` triggers the gate and points to the first unexpected tool call.[Multi-step regression example](examples/agent-tools/README.md)
 

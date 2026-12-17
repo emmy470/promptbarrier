@@ -15,6 +15,7 @@
 [![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![License MIT](https://img.shields.io/badge/License-MIT-20765C.svg)](https://github.com/emmy470/promptbarrier/blob/main/LICENSE)
+[![docs](https://github.com/emmy470/promptbarrier/actions/workflows/docexec.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/docexec.yml?query=branch%3Amain)
 
 [![合成客服工单中的邮箱处理指令变更后，PR 门禁从通过变为失败，恢复指令后再次通过。](https://raw.githubusercontent.com/emmy470/promptbarrier/main/assets/promptbarrier-demo.gif)](https://github.com/emmy470/promptbarrier/pull/20)
 
@@ -66,6 +67,8 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 ```
 
 结果包含 `通过 4 | 失败 0 | 错误 0` 和 `门禁退出码 0`。追加 `--format json` 可查看结构化报告。
+
+这条示例命令同时由 `docexec` 在 PR 中执行；参数或输出漂移会让文档检查失败。真实模型端点与基线写入命令使用显式豁免，不进入 CI。
 
 试跑 Agent 的合成退款流程可以执行下方命令。默认先查订单，再查退款政策。加上 `--scenario wrong-order --format junit` 会触发门禁，并在报告中定位到第 1 次调用。[多步回归示例](examples/agent-tools/README.md)
 

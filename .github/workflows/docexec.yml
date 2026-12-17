@@ -1,0 +1,27 @@
+name: docexec
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+
+      - uses: emmy470/docexec@v0.1
+        with:
+          paths: examples/support-summary/README.md
+          comment: true
+          fail_on: fail
