@@ -76,7 +76,10 @@ def run_mock(output_format: str, *, serve_dir: Path | None = None) -> int:
             if serve_dir is not None:
                 serve_dir.mkdir()
             pending = path.with_suffix(".tmp")
-            pending.write_text(mock_config.model_dump_json(by_alias=True), encoding="utf-8")
+            pending.write_text(
+                mock_config.model_dump_json(by_alias=True, exclude_unset=True),
+                encoding="utf-8",
+            )
             pending.replace(path)
         except OSError as exc:
             print(f"无法生成客服摘要 mock 配置：{exc}", file=sys.stderr)
