@@ -122,9 +122,19 @@ def update_baseline(
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from None
 
+    passed = sum(result.status == "pass" for result in results)
     failed = sum(result.status == "fail" for result in results)
+    flaky = sum(result.status == "flaky" for result in results)
     typer.echo(f"已写入基线 {target}")
-    typer.echo(f"评测 {len(results)} 项 | 通过 {len(results) - failed} | 失败 {failed}")
+    if any(result.total_samples > 1 for result in results):
+        total_samples = sum(result.total_samples for result in results)
+        passed_samples = sum(result.passed_samples for result in results)
+        typer.echo(
+            f"评测 {len(results)} 项 | 样本 {passed_samples}/{total_samples} 通过 | "
+            f"通过 {passed} | 不稳定 {flaky} | 失败 {failed}"
+        )
+    else:
+        typer.echo(f"评测 {len(results)} 项 | 通过 {passed} | 失败 {failed}")
 
 
 @app.command()

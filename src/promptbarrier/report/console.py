@@ -9,7 +9,13 @@ from promptbarrier.baseline.diff import GateResult
 from promptbarrier.report.common import count_line, gate_lines, single_line, summarize
 from promptbarrier.runner.evaluation import CaseResult
 
-_STATUS_STYLES = {"PASS": "green", "FAIL": "bold red", "ERROR": "bold magenta", "WARN": "yellow"}
+_STATUS_STYLES = {
+    "PASS": "green",
+    "FLAKY": "bold yellow",
+    "FAIL": "bold red",
+    "ERROR": "bold magenta",
+    "WARN": "yellow",
+}
 
 
 def render_console(
@@ -21,6 +27,8 @@ def render_console(
         status = result.status.upper()
         text.append(status, style=_STATUS_STYLES[status])
         text.append(f" {execution.endpoint_name!r} / {execution.case_id!r}")
+        if result.total_samples > 1:
+            text.append(f"（样本 {result.passed_samples}/{result.total_samples} 通过）")
         reason = result.reason
         if reason is not None:
             text.append(f" — {single_line(reason)}")

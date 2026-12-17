@@ -16,6 +16,12 @@ from promptbarrier.models import (
     Thresholds,
 )
 from promptbarrier.runner.evaluation import CaseResult, evaluation_error_code, select_scope
+from promptbarrier.sampling import (
+    baseline_case_counts,
+    case_accepted,
+    is_critical,
+    sample_rate_meets,
+)
 
 Change = Literal["added", "removed", "changed", "unchanged"]
 
@@ -277,7 +283,18 @@ def _absolute_issues(
     thresholds: Thresholds, name: str, endpoint: BaselineEndpoint, cases: dict[str, Case]
 ) -> Iterator[GateIssue]:
     minimum = 1.0 if thresholds.min_pass_rate is None else thresholds.min_pass_rate
-    if minimum == 1 and any(record.status == "fail" for record in endpoint.cases.values()):
+    unaccepted = [
+        case_id
+        for case_id, observed in endpoint.cases.items()
+        if not case_accepted(
+            observed.status,
+            baseline_case_counts(observed)[1],
+            baseline_case_counts(observed)[0],
+            cases[case_id],
+            thresholds,
+        )
+    ]
+    if minimum == 1 and unaccepted:
         yield GateIssue(rule="min_pass_rate", endpoint=name, message="门禁要求全部用例达到预期")
     elif endpoint.pass_rate < minimum:
         yield GateIssue(
@@ -285,6 +302,17 @@ def _absolute_issues(
             endpoint=name,
             message=f"加权通过率 {endpoint.pass_rate} 低于下限 {minimum}",
         )
+    for case_id, observed in endpoint.cases.items():
+        if observed.status != "flaky" or is_critical(cases[case_id]):
+            continue
+        total, passed = baseline_case_counts(observed)
+        if not sample_rate_meets(passed, total, thresholds.min_sample_pass_rate):
+            yield GateIssue(
+                rule="min_sample_pass_rate",
+                endpoint=name,
+                case_id=case_id,
+                message=f"样本通过率 {passed}/{total} 低于下限 {thresholds.min_sample_pass_rate:g}",
+            )
     max_latency = thresholds.max_p95_latency_ms
     if max_latency is not None and endpoint.p95_latency_ms > max_latency:
         yield GateIssue(
@@ -296,11 +324,16 @@ def _absolute_issues(
     for case_id, observed in endpoint.cases.items():
         if (
             thresholds.fail_on_critical_tag
-            and observed.status == "fail"
+            and observed.status in {"fail", "flaky"}
             and "critical" in cases[case_id].tags
         ):
+            if observed.status == "flaky":
+                total, passed = baseline_case_counts(observed)
+                message = f"关键用例样本不稳定（{passed}/{total} 通过），要求全部样本通过"
+            else:
+                message = "关键用例失败"
             yield GateIssue(
-                rule="fail_on_critical_tag", endpoint=name, case_id=case_id, message="关键用例失败"
+                rule="fail_on_critical_tag", endpoint=name, case_id=case_id, message=message
             )
         if max_cost is None:
             continue
@@ -317,7 +350,7 @@ def _absolute_issues(
                 rule="max_case_cost_usd",
                 endpoint=name,
                 case_id=case_id,
-                message=f"单用例费用 ${observed.cost_usd:g} 超过上限 ${max_cost:g}",
+                message=f"单用例累计费用 ${observed.cost_usd:g} 超过上限 ${max_cost:g}",
             )
 
 

@@ -12,11 +12,33 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 def summarize(results: Sequence[CaseResult]) -> dict[str, int]:
     counts: Counter[str] = Counter(result.status for result in results)
+    if is_sampled(results) or counts["flaky"]:
+        return {
+            "pass": counts["pass"],
+            "flaky": counts["flaky"],
+            "fail": counts["fail"],
+            "error": counts["error"],
+        }
     return {status: counts[status] for status in ("pass", "fail", "error")}
 
 
 def count_line(summary: dict[str, int]) -> str:
+    if "flaky" in summary:
+        return (
+            f"通过 {summary['pass']} | 不稳定 {summary['flaky']} | "
+            f"失败 {summary['fail']} | 错误 {summary['error']}"
+        )
     return f"通过 {summary['pass']} | 失败 {summary['fail']} | 错误 {summary['error']}"
+
+
+def is_sampled(results: Sequence[CaseResult]) -> bool:
+    return any(result.total_samples > 1 for result in results)
+
+
+def sampling_line(results: Sequence[CaseResult]) -> str:
+    passed = sum(result.passed_samples for result in results)
+    total = sum(result.total_samples for result in results)
+    return f"样本通过 {passed}/{total}"
 
 
 def single_line(text: str) -> str:

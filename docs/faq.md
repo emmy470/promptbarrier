@@ -14,7 +14,7 @@
 
 ## 费用怎么估算
 
-在 `gate.yaml` 对应的 `endpoints` 条目里填写 `price_per_1k_input` 和 `price_per_1k_output`，单位均为 USD／千 token。如果供应商标价以百万 token 为单位，将数值除以 1,000 再填写。用量取自被测端点最终成功回复的 `usage.prompt_tokens` 和 `usage.completion_tokens`。[端点配置](gate-config.md#端点与用例)
+在 `gate.yaml` 对应的 `endpoints` 条目里填写 `price_per_1k_input` 和 `price_per_1k_output`，单位均为 USD／千 token。如果供应商标价以百万 token 为单位，将数值除以 1,000 再填写。用量取自被测端点在每个业务采样中最终成功回复的 `usage.prompt_tokens` 和 `usage.completion_tokens`。重复采样时累计全部样本。[端点配置](gate-config.md#端点与用例)
 
 ```text
 单用例费用（USD）=（输入 token 数 × 输入千 token 单价 + 输出 token 数 × 输出千 token 单价）÷ 1,000
@@ -27,7 +27,7 @@ price_per_1k_input: 0.00030
 price_per_1k_output: 0.00120
 ```
 
-端点总费用先累加各用例的原始估算值，再四舍五入到小数点后六位。基线里的单用例金额也单独四舍五入到六位。评审请求的用量另列在 JSON 报告的 `results[].judge.tokens`。实际账单以服务商为准，模型评审、重试中的其他请求和分档计价需另行核对。[基线字段](gate-config.md#基线文件)
+端点总费用先累加各用例的原始估算值，再四舍五入到小数点后六位。基线里的单用例金额也单独四舍五入到六位。评审请求的用量另列在 JSON 报告的 `results[].judge.tokens`（多样本结果在 `results[].samples[].judge.tokens`）。实际账单以服务商为准，模型评审、重试中的其他请求和分档计价需另行核对。[基线字段](gate-config.md#基线文件)
 
 当 `thresholds.max_case_cost_usd` 为 `0.001` 时，单用例费用等于或低于 `0.001 USD` 即通过。`thresholds.max_total_cost_increase_pct` 按端点比较整批用例的总费用。若基线为 `0.000600 USD`，本次为 `0.000720 USD`，涨幅正好为 20%，上限设为 `20` 时通过。基线与本次费用均为零时涨幅为 0%，基线为零而本次为正时触发已配置的涨幅门槛。[门槛范围与单位](gate-config.md#门槛)
 
@@ -42,6 +42,12 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 ```
 
 输出配置目录须是提示词目录或它的祖先目录。修改源文件后，用例指纹会自动变化。先运行一次确认输出，再用 `baseline update` 接受新基线。[端到端示例](../examples/file-references/README.md)
+
+## 采样与 flaky 怎么判定
+
+默认每条端点与用例只运行一次，保持 v1 配置和基线兼容。在 `defaults.samples` 或单条用例的 `samples` 设置大于 `1` 后，同一组合会重复采样。全部样本通过为 `pass`，部分通过为 `flaky`，全部断言失败为 `fail`。任一样本最终执行失败使整体返回退出码 `3`。
+
+普通 `flaky` 用例是否放行由 `thresholds.min_sample_pass_rate` 控制，默认 `1.0`。设为 `0.67` 时，`2/3` 可以通过，`0.68` 仍会阻断。带 `critical` 标签的用例要求全部样本通过。启用 `fail_on_critical_tag` 时，关键用例出现 `flaky` 会直接阻断。token 与估算费用累计全部样本，P95 取全部样本延迟，报告会列出采样数、通过样本和失败样本诊断。[重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁)
 
 ## 为什么费用显示为未知
 
@@ -63,7 +69,7 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 
 ## 按标签运行时检查哪些门槛
 
-`--tag` 选中部分用例时，通过率、P95 延迟、单用例费用和关键用例规则按本次选择检查。仍按用例 ID 对比各入选用例，端点的汇总差值和总费用涨幅留到全量运行时检查。[运行参数](gate-config.md#运行)
+`--tag` 选中部分用例时，通过率、样本通过率、P95 延迟、单用例费用和关键用例规则按本次选择检查。仍按用例 ID 对比各入选用例，端点的汇总差值和总费用涨幅留到全量运行时检查。[运行参数](gate-config.md#运行)
 
 ## CI 失败怎么排查
 
@@ -74,7 +80,7 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 | `0` | 门禁通过 | 有告警时查看门槛诊断 |
 | `1` | 门槛触发 | 检查失败用例及触发的门槛 |
 | `2` | 配置错误 | 检查配置路径、YAML 字段或基线文件 |
-| `3` | 执行错误 | 检查出错用例的 HTTP 状态、超时或响应格式诊断 |
+| `3` | 执行错误（含任一样本最终执行失败） | 检查出错样本的 HTTP 状态、超时或响应格式诊断 |
 
 ## 为什么看不到 PR 评论
 

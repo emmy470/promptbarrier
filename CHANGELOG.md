@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.5.0 · 2026-12-17
+
+- 新增可选重复采样。`defaults.samples` 默认为 `1`，`cases[].samples` 可按用例覆盖。每条端点与用例组合独立采样并共用并发上限，超时与重试按单次业务采样计算。
+- 新增 `thresholds.min_sample_pass_rate`，默认 `1.0`。全部样本通过为 `pass`，部分通过为 `flaky`，全部断言失败为 `fail`，任一样本最终执行失败整体为 `error` 并返回退出码 `3`。普通 `flaky` 用例按样本通过率放行或阻断，`critical` 用例不接受样本比例豁免，启用 `fail_on_critical_tag` 时混合样本直接阻断。
+- 终端、Markdown、JSON、JUnit 与 GitHub Action 报告展示采样数、通过样本数、`flaky` 状态及失败样本诊断。token 与估算费用累计全部样本，端点 P95 延迟覆盖全部样本。
+- 多样本基线保存 `sample_count`、`passed_samples` 与按顺序排列的逐样本摘要，聚合 `output_digest` 由有序样本摘要计算。默认单样本的 v1 配置、基线字段、`output_digest` 与纯内联 `cases_digest` 保持兼容。[配置与门槛](https://github.com/emmy470/promptbarrier/blob/v0.5.0/docs/gate-config.md)
+
 ## v0.4.0 · 2026-12-13
 
 - 新增 `input.messages[].content_file`。路径相对 `gate.yaml` 解析，只允许配置目录内的 UTF-8 `.md`、`.txt` 和 `.prompt` 普通文件，拒绝绝对路径、越界、反斜杠、符号链接与 Windows 目录联接。

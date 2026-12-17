@@ -55,6 +55,61 @@ jobs:
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -c "from promptbarrier.config import load_config; load_config('examples/gate.yaml')"
 
+      - name: Sampling wheel smoke test
+        run: |
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" - <<'PY'
+          import asyncio
+
+          import httpx
+
+          from promptbarrier.baseline.diff import evaluate_gate
+          from promptbarrier.baseline.store import build_baseline
+          from promptbarrier.models import GateConfig
+          from promptbarrier.runner.evaluation import evaluate
+
+          async def main():
+              config = GateConfig.model_validate(
+                  {
+                      "version": 1,
+                      "defaults": {"concurrency": 1, "samples": 3},
+                      "endpoints": [
+                          {
+                              "name": "candidate",
+                              "provider": "openai-compatible",
+                              "base_url": "https://candidate.example.test/v1",
+                              "model": "synthetic-candidate",
+                          }
+                      ],
+                      "cases": [
+                          {
+                              "id": "case-1",
+                              "input": {
+                                  "messages": [{"role": "user", "content": "case-1"}]
+                              },
+                              "assert": {"type": "exact", "value": "OK"},
+                          }
+                      ],
+                      "thresholds": {"min_sample_pass_rate": 0.67},
+                  }
+              )
+              replies = iter(["OK", "NO", "OK"])
+
+              def respond(request):
+                  return httpx.Response(
+                      200,
+                      json={"choices": [{"message": {"content": next(replies)}}]},
+                  )
+
+              async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+                  results = await evaluate(client, config)
+              assert results[0].status == "flaky" and results[0].passed_samples == 2
+              baseline = build_baseline(config, results)
+              assert baseline.endpoints["candidate"].cases["case-1"].sample_count == 3
+              assert evaluate_gate(config, results).exit_code == 0
+
+          asyncio.run(main())
+          PY
+
       - name: Initialize prompts and verify the first CI gate
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" examples/init-from-prompts/run_mock.py

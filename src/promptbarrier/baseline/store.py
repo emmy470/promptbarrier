@@ -19,13 +19,18 @@ from promptbarrier.models import (
     Baseline,
     BaselineCase,
     BaselineEndpoint,
+    BaselineSample,
     BaselineTokens,
     Case,
+    Defaults,
     Endpoint,
     GateConfig,
+    Thresholds,
     ToolCall,
+    combine_output_digests,
 )
 from promptbarrier.runner.evaluation import CaseResult
+from promptbarrier.sampling import case_accepted, effective_samples
 
 _DEFAULT_BASELINE = "gate.baseline.json"
 
@@ -44,8 +49,19 @@ def cases_digest(cases: Iterable[Case]) -> str:
     definitions = []
     for case in sorted(cases, key=lambda case: case.id):
         # Existing version 1 baselines hash the input without an agent field.
-        excluded = {"input": {"agent"}} if case.input.agent is None else None
-        definition = case.model_dump(mode="json", by_alias=True, exclude=excluded)
+        if case.input.agent is None:
+            if case.samples is None:
+                definition = case.model_dump(
+                    mode="json", by_alias=True, exclude={"input": {"agent"}, "samples": True}
+                )
+            else:
+                definition = case.model_dump(
+                    mode="json", by_alias=True, exclude={"input": {"agent"}}
+                )
+        elif case.samples is None:
+            definition = case.model_dump(mode="json", by_alias=True, exclude={"samples"})
+        else:
+            definition = case.model_dump(mode="json", by_alias=True)
         for message, rendered in zip(
             case.input.messages,
             definition["input"]["messages"],
@@ -107,7 +123,9 @@ def build_baseline(
         created_at=created_at if created_at is not None else datetime.now(UTC),
         cases_digest=cases_digest(cases),
         endpoints={
-            endpoint.name: _build_endpoint(endpoint, cases, evaluated)
+            endpoint.name: _build_endpoint(
+                endpoint, cases, evaluated, config.thresholds, config.defaults
+            )
             for endpoint in sorted(config.endpoints, key=lambda endpoint: endpoint.name)
         },
         reason=reason,
@@ -172,43 +190,115 @@ def write_baseline(path: str | Path, baseline: Baseline) -> None:
 
 
 def _build_endpoint(
-    endpoint: Endpoint, cases: Sequence[Case], evaluated: Mapping[tuple[str, str], CaseResult]
+    endpoint: Endpoint,
+    cases: Sequence[Case],
+    evaluated: Mapping[tuple[str, str], CaseResult],
+    thresholds: Thresholds,
+    defaults: Defaults,
 ) -> BaselineEndpoint:
     records: dict[str, BaselineCase] = {}
-    costs: list[Fraction] = []
+    costs: list[Fraction | None] = []
+    latencies: list[float] = []
     passed_weight = 0
     for case in cases:
         result = evaluated[endpoint.name, case.id]
+        expected_samples = effective_samples(defaults, case)
+        if len(result.samples) != expected_samples:
+            raise BaselineError(
+                f"端点 {endpoint.name!r} 的用例 {case.id!r} 样本数 "
+                f"{len(result.samples)} 与配置 {expected_samples} 不一致"
+            )
         status = result.status
-        completion = result.execution.completion
-        if status == "error" or result.assertion is None or completion is None:
+        if status == "error" or any(
+            sample.error is not None
+            or sample.assertion is None
+            or sample.execution.completion is None
+            for sample in result.samples
+        ):
             raise BaselineError(f"端点 {endpoint.name!r} 的用例 {case.id!r} 缺少有效评测结果")
-        if status == "pass":
+        assert status in {"pass", "fail", "flaky"}
+        samples = result.samples
+        passed_samples = sum(sample.status == "pass" for sample in samples)
+        if case_accepted(status, passed_samples, len(samples), case, thresholds):
             passed_weight += case.weight
 
-        tokens = BaselineTokens(input=completion.input_tokens, output=completion.output_tokens)
-        cost = _request_cost(tokens, endpoint)
-        if cost is not None:
-            costs.append(cost)
-        records[case.id] = BaselineCase(
-            status=status,
-            latency_ms=result.execution.latency_ms,
-            tokens=tokens,
-            cost_usd=_rounded_cost(cost),
-            output_digest=output_digest(
-                completion.text,
-                tool_calls=completion.tool_calls if case.input.agent is not None else None,
-            ),
+        input_tokens = _sum_known(
+            sample.execution.completion.input_tokens
+            for sample in samples
+            if sample.execution.completion is not None
         )
+        output_tokens = _sum_known(
+            sample.execution.completion.output_tokens
+            for sample in samples
+            if sample.execution.completion is not None
+        )
+        tokens = BaselineTokens(input=input_tokens, output=output_tokens)
+        cost = _request_cost(tokens, endpoint)
+        costs.append(cost)
+        sample_latencies = [sample.execution.latency_ms for sample in samples]
+        latencies.extend(sample_latencies)
+        sample_digests = [
+            output_digest(
+                sample.execution.completion.text,
+                tool_calls=(
+                    sample.execution.completion.tool_calls if case.input.agent is not None else None
+                ),
+            )
+            for sample in samples
+            if sample.execution.completion is not None
+        ]
+        if len(samples) > 1:
+            sample_records = [
+                BaselineSample(
+                    status="pass" if sample.status == "pass" else "fail",
+                    latency_ms=sample.execution.latency_ms,
+                    output_digest=digest,
+                )
+                for sample, digest in zip(samples, sample_digests, strict=True)
+            ]
+            output_fingerprint = combine_output_digests(sample_digests)
+            records[case.id] = BaselineCase(
+                status=status,
+                latency_ms=sum(sample_latencies) / len(sample_latencies),
+                tokens=tokens,
+                cost_usd=_rounded_cost(cost),
+                output_digest=output_fingerprint,
+                sample_count=len(samples),
+                passed_samples=passed_samples,
+                samples=sample_records,
+            )
+        else:
+            output_fingerprint = sample_digests[0]
+            records[case.id] = BaselineCase(
+                status=status,
+                latency_ms=sum(sample_latencies) / len(sample_latencies),
+                tokens=tokens,
+                cost_usd=_rounded_cost(cost),
+                output_digest=output_fingerprint,
+            )
 
-    latencies = sorted(record.latency_ms for record in records.values())
-    total_cost = sum(costs, Fraction()) if len(costs) == len(records) else None
+    sorted_latencies = sorted(latencies)
+    total_cost = (
+        sum((cost for cost in costs if cost is not None), Fraction())
+        if all(cost is not None for cost in costs)
+        else None
+    )
     return BaselineEndpoint(
         pass_rate=passed_weight / sum(case.weight for case in cases),
-        p95_latency_ms=latencies[ceil(0.95 * len(latencies)) - 1],
+        p95_latency_ms=sorted_latencies[ceil(0.95 * len(sorted_latencies)) - 1],
         total_cost_usd=_rounded_cost(total_cost),
         cases=records,
     )
+
+
+def _sum_known(values: Iterable[int | None]) -> int | None:
+    total: int | None = 0
+    for value in values:
+        if value is None:
+            return None
+        assert total is not None
+        total += value
+    return total
 
 
 def _request_cost(tokens: BaselineTokens, endpoint: Endpoint) -> Fraction | None:

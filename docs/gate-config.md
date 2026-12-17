@@ -33,20 +33,20 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 | 字段 | 约束与默认值 |
 | --- | --- |
 | `version` | 必填，整数 `1` |
-| `defaults` | 可省略。默认 `timeout_s: 30`、`temperature: 0`、`max_tokens: 1024`、`concurrency: 8` |
+| `defaults` | 可省略。默认 `timeout_s: 30`、`temperature: 0`、`max_tokens: 1024`、`concurrency: 8`、`samples: 1` |
 | `endpoints` | 至少一个端点，`name` 唯一 |
 | `cases` | 至少一个用例，`id` 唯一 |
-| `thresholds` | 可省略，各数值门槛默认未设置，`fail_on_critical_tag` 默认 `false` |
+| `thresholds` | 可省略，各数值门槛默认未设置，`min_sample_pass_rate` 默认 `1.0`，`fail_on_critical_tag` 默认 `false` |
 | `baseline` | 可省略，默认使用 YAML 同目录的 `gate.baseline.json`。`run` 和 `baseline update` 均以 YAML 所在目录解析相对路径，也支持绝对路径 |
 
-超时单位为秒，必须为正数。`temperature` 范围为 `[0, 2]`，`max_tokens` 和 `concurrency` 必须为正整数。配置字段按 YAML 类型检查，字符串形式的数值和布尔值会报错。
+超时单位为秒，必须为正数。`temperature` 范围为 `[0, 2]`，`max_tokens`、`concurrency` 和 `samples` 必须为正整数。配置字段按 YAML 类型检查，字符串形式的数值和布尔值会报错。
 
 ## 端点与用例
 
 - 端点填写 `name`、`provider: openai-compatible`、`base_url` 和 `model`。基础地址使用 HTTP 或 HTTPS，凭据由 `api_key_env` 声明的环境变量提供。无需认证的端点可省略 `api_key_env`，也可填 `null` 或 `""`。
 - `price_per_1k_input` 和 `price_per_1k_output` 可各自省略，填写时使用非负数，单位为 USD / 千 token。
 - 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色和 `content` 或 `content_file` 之一，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
-- `description` 和 `tags` 可省略。`weight` 为正整数，默认 `1`。`expect` 默认为 `pass`，可设为 `fail` 来验证断言失败的情形。断言结果与 `expect` 一致时用例通过。
+- `description`、`tags` 和 `samples` 可省略。`weight` 为正整数，默认 `1`。`samples` 为正整数，覆盖 `defaults.samples`。`expect` 默认为 `pass`，可设为 `fail` 来验证断言失败的情形。单次采样的断言结果与 `expect` 一致时该样本通过。
 
 ### 提示词源文件引用
 
@@ -83,11 +83,42 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 
 ### 异步执行
 
-Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 `promptbarrier.runner.executor.execute(client, config)`。执行器向每个端点发送每条用例，结果按端点与用例在配置中的顺序返回。
+Python 调用方将已打开的 `httpx.AsyncClient` 和加载后的配置传给 `promptbarrier.runner.executor.execute(client, config)`。执行器向每个端点发送每条用例的全部样本，结果按端点、用例和样本在配置中的顺序返回。
 
-- `defaults.concurrency` 限制同时运行的用例与端点组合数，由所有端点共享。`defaults.timeout_s` 约束每次尝试，Agent 用例的一次尝试涵盖整段多轮对话。退避等待期间释放并发名额。
-- 超时、传输失败、HTTP 408、429 和 5xx 最多重试两次，默认依次等待 0.5 秒和 1 秒。重试从用例的初始消息开始。有效的 `Retry-After` 可延长等待，支持秒数和 HTTP 日期。服务端要求等待超过 30 秒时，当前组合返回 HTTP 错误。
-- 每个组合返回 `ok` 或 `error`，附尝试次数和 `latency_ms`。每次取得并发名额后开始计时，结果累计各次尝试的耗时。成功结果含回复和可用的 token 用量，失败结果区分配置、HTTP、传输、超时和响应格式错误。[执行器测试](../tests/test_executor.py)
+- `defaults.concurrency` 限制同时运行的请求数，由所有端点、用例和采样共享。每条端点与用例组合按 `defaults.samples` 或 `cases[].samples` 展开为多个业务采样。`defaults.timeout_s` 约束每次尝试，Agent 用例的一次尝试涵盖整段多轮对话。退避等待期间释放并发名额。
+- 超时、传输失败、HTTP 408、429 和 5xx 按每次业务采样独立重试，最多重试两次，默认依次等待 0.5 秒和 1 秒。重试从用例的初始消息开始。有效的 `Retry-After` 可延长等待，支持秒数和 HTTP 日期。服务端要求等待超过 30 秒时，该样本返回 HTTP 错误。
+- 每次请求返回 `ok` 或 `error`，附样本编号、尝试次数和 `latency_ms`。每次取得并发名额后开始计时，结果累计各次尝试的耗时。成功结果含回复和可用的 token 用量，失败结果区分配置、HTTP、传输、超时和响应格式错误。评测层按端点与用例聚合样本状态、通过样本数及失败诊断。[执行器测试](../tests/test_executor.py)
+
+### 重复采样与 flaky 门禁
+
+在 `defaults.samples` 设置默认业务采样次数，默认 `1`。在用例上设置 `samples` 可覆盖全局值。每条 `(endpoint, case)` 组合独立采样，所有样本共用 `defaults.concurrency` 并发上限。
+
+```yaml
+defaults:
+  samples: 3
+cases:
+  - id: summary
+    samples: 5
+    # 其余用例字段省略
+thresholds:
+  min_sample_pass_rate: 0.67
+  fail_on_critical_tag: true
+```
+
+聚合状态按单个端点与用例组合的全部样本计算：
+
+| 样本结果 | 聚合状态 | 说明 |
+| --- | --- | --- |
+| 全部通过 | `pass` | 所有样本的断言结果与 `expect` 一致 |
+| 部分通过、部分断言失败 | `flaky` | 样本间断言结果不一致 |
+| 全部断言失败 | `fail` | 每个样本的断言结果均与 `expect` 相反 |
+| 任一样本最终执行失败 | `error` | 配置错误优先返回退出码 `2`，其他执行错误返回 `3` |
+
+普通 `flaky` 用例由 `thresholds.min_sample_pass_rate`（默认 `1.0`）控制是否放行。该阈值范围为 `[0, 1]`。样本通过率先按精确比例比较。当阈值小于 `1` 且最多两位小数时，按两位小数四舍五入的通过率也视为达到阈值。因此 `2/3` 满足 `0.67`，但 `2/3` 不满足 `0.68`，`998/1000` 不满足 `0.999`。
+
+带 `critical` 标签的用例不适用 `min_sample_pass_rate` 的比例容差，要求全部样本通过。启用 `thresholds.fail_on_critical_tag` 后，`critical` 用例出现 `flaky` 或 `fail` 时直接触发 `fail_on_critical_tag` 阻断。未启用时，该用例按未通过计入端点加权通过率。
+
+终端、Markdown、JSON、JUnit 和 GitHub Action 报告均展示采样数、通过样本数、`flaky` 状态与失败样本诊断。token 用量和估算费用累计全部样本，端点 P95 使用全部样本延迟，单用例耗时取样本均值。多样本基线另存 `sample_count`、`passed_samples` 与逐样本摘要，聚合 `output_digest` 按样本顺序计算。
 
 ## 断言
 
@@ -131,16 +162,16 @@ promptbarrier run --config gate.yaml --endpoint local-demo --tag critical --conc
 | `--concurrency N` | 覆盖 `defaults.concurrency`，`N` 为正整数 |
 | `--format` | `text`、`markdown`、`json` 或 `junit`，默认 `text` |
 
-退出码按优先级依次为配置错误 `2`、执行错误 `3`、门禁失败 `1`，其余为通过 `0`。运行未完成时，输出保留逐用例状态与错误原因，并跳过汇总门禁。`--endpoint` 对比指定端点。`--tag` 只运行部分用例时，绝对阈值针对所选用例检查，基线对比保留逐用例差异并跳过汇总差值与总费用涨幅检查。用例指纹与删除告警仍以全量配置判定。
+退出码按优先级依次为配置错误 `2`、任一样本最终执行错误 `3`、门禁失败 `1`，其余为通过 `0`。运行未完成时，输出保留逐用例状态、样本与错误原因，并跳过汇总门禁。`--endpoint` 对比指定端点。`--tag` 只运行部分用例时，绝对阈值针对所选用例检查，基线对比保留逐用例差异并跳过汇总差值与总费用涨幅检查。用例指纹与删除告警仍以全量配置判定。
 
 ### 报告格式
 
 | 格式 | 内容 |
 | --- | --- |
-| `text` | Rich 终端状态、逐用例诊断、端点汇总和门禁退出码 |
-| `markdown` | 端点基线差值、逐用例结果和门禁诊断表格 |
-| `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异 |
-| `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断，`properties` 记录逐用例统计和门禁退出码，`system-out` 提供汇总与告警 |
+| `text` | Rich 终端状态、逐用例诊断、样本与 `flaky` 信息、端点汇总和门禁退出码 |
+| `markdown` | 端点基线差值、逐用例结果（含通过样本数）和门禁诊断表格 |
+| `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异。多样本结果增加 `sample_count`、`passed_samples`、`sample_pass_rate` 和逐样本 `samples` |
+| `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断，多样本用例带样本计数属性和诊断，`properties` 记录逐用例统计、样本汇总和门禁退出码，`system-out` 提供汇总与告警 |
 
 报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
 
@@ -155,11 +186,12 @@ reports = {
 
 ## 基线文件
 
-`build_baseline(config, results)` 将同一配置的完整评测结果生成 v1 基线。每个端点与用例组合需要一个 `pass` 或 `fail` 判定。文件保存带时区的生成时间、用例指纹、端点汇总和逐用例结果。逐用例记录包含状态、耗时、token 数、费用估算及回复指纹。
+`build_baseline(config, results)` 将同一配置的完整评测结果生成 v1 基线。每个端点与用例组合需要一个非执行错误的聚合结果（`pass`、`fail` 或 `flaky`）。文件保存带时区的生成时间、用例指纹、端点汇总和逐用例结果。逐用例记录包含状态、耗时、token 数、费用估算及回复指纹。
 
-- `cases_digest` 对规范化后的用例定义计算 SHA-256。用例按 ID 排序，标签去重排序，JSON 对象键统一排序。用例字段、消息顺序、文件引用路径、读取后的文本及文本中的空白和换行参与计算。只使用内联 `content` 的既有配置保持原指纹。
-- 文本用例的 `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。Agent 用例将最终文本及按顺序记录的工具名、参数一并计算指纹。两种指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
-- 端点通过率按用例权重计算。P95 取升序延迟中位于第 `ceil(0.95 × 用例数)` 的值。费用按被测端点的输入和输出 token 与各自的千 token 单价估算，单例和端点总额分别按原始估算四舍五入到 6 位小数。缺少任一用量或单价时，费用保留为 `null`。
+- `cases_digest` 对规范化后的用例定义计算 SHA-256。用例按 ID 排序，标签去重排序，JSON 对象键统一排序。用例字段、消息顺序、文件引用路径、读取后的文本及文本中的空白和换行参与计算。显式填写 `cases[].samples` 会进入指纹。只使用内联 `content` 且未填写 `samples` 的既有配置保持原指纹。
+- 单样本文本用例的 `output_digest` 对回复原文的 UTF-8 字节计算 SHA-256。Agent 用例将最终文本及按顺序记录的工具名、参数一并计算指纹。多样本用例先为每个样本计算指纹，再按样本顺序对有序摘要列表计算聚合 `output_digest`。指纹均使用 `sha256:` 加 64 位小写十六进制的格式。
+- 端点通过率按用例权重计算。采样时，达到样本通过率规则的普通 `flaky` 用例按通过计入权重。`critical` 用例须全部样本通过。P95 取全部样本延迟升序排列后第 `ceil(0.95 × 样本数)` 的值，单样本时与按用例计算一致，单用例耗时取样本均值。费用按被测端点的累计输入和输出 token 与各自千 token 单价估算，单例和端点总额分别按原始估算四舍五入到 6 位小数。缺少任一用量或单价时，费用保留为 `null`。
+- 默认单样本用例保留原有字段，不写入样本元数据。多样本用例额外保存 `sample_count`、`passed_samples` 和按样本顺序排列的 `samples` 列表，每项包含 `status`、`latency_ms` 和 `output_digest`。读取基线时会校验样本数量、通过样本数、聚合状态与聚合指纹的一致性。
 
 `results` 可由 `promptbarrier.runner.evaluation.evaluate(client, config)` 取得。将基线写入指定路径后，可用同一模块读取并校验。
 
@@ -188,21 +220,22 @@ promptbarrier run --config examples/gate.yaml
 
 `--config` 默认读取当前目录的 `gate.yaml`。提供 `--reason` 时，非空白文本会原样写入 v1 基线的 `reason` 字段。该字段可省略，既有 v1 基线可直接读取。
 
-`baseline update` 评测所有端点和用例，写入完整结果中的通过与失败状态。退出码 `0` 表示写入成功，之后的 `run` 会读取新基线并检查当前阈值。配置或文件错误返回 `2`，请求等执行错误返回 `3`，原基线保留。目标文件已存在时，会在评测前校验其 v1 基线格式。[更新命令测试](../tests/test_baseline_update.py)
+`baseline update` 评测所有端点和用例，写入完整结果中的通过、`flaky` 与失败状态。退出码 `0` 表示写入成功，之后的 `run` 会读取新基线并检查当前阈值。配置或文件错误返回 `2`，任一样本最终执行错误返回 `3`，原基线保留。目标文件已存在时，会在评测前校验其 v1 基线格式。[更新命令测试](../tests/test_baseline_update.py)
 
 ## 门槛
 
 | 字段 | 范围与单位 |
 | --- | --- |
 | `min_pass_rate` | `[0, 1]` 比例，未填写时要求全部用例达到预期 |
+| `min_sample_pass_rate` | `[0, 1]` 比例，默认 `1.0`，控制普通 `flaky` 用例是否放行 |
 | `max_case_cost_usd` | 非负数，美元 |
 | `max_total_cost_increase_pct` | 非负数，百分数。`20` 表示 20% |
 | `max_p95_latency_ms` | 正数，毫秒 |
-| `fail_on_critical_tag` | 布尔值。启用时，带 `critical` 标签的用例失败将直接阻断 |
+| `fail_on_critical_tag` | 布尔值，默认 `false`。启用时，带 `critical` 标签的用例失败或混合样本直接阻断 |
 
-门禁按端点判定。普通用例失败计入加权通过率，达到通过率下限时允许部分普通用例失败。各数值恰好等于阈值时通过。
+门禁按端点判定。普通用例失败计入加权通过率，达到通过率下限时允许部分普通用例失败。采样时，达到 `min_sample_pass_rate` 的普通 `flaky` 用例按通过计入加权通过率，未达到的按未通过处理。`critical` 用例不接受样本比例容差，启用 `fail_on_critical_tag` 时直接阻断。各数值恰好等于阈值时通过。
 
-- 费用门槛使用基线格式的六位小数估算值。总费用涨幅按 `(当前费用 − 基线费用) / 基线费用 × 100` 计算。费用从零到零的涨幅为 `0`。基线费用为零且当前费用为正时，触发任何已配置的涨幅上限。
+- 费用门槛使用基线格式的六位小数估算值。采样时先累计全部样本 token，再按端点单价估算单用例费用。总费用涨幅按 `(当前费用 − 基线费用) / 基线费用 × 100` 计算。费用从零到零的涨幅为 `0`。基线费用为零且当前费用为正时，触发任何已配置的涨幅上限。
 - 缺少单价、用量或对应端点基线时，无法评估的费用门槛发出告警。初次运行缺少基线时仍检查绝对阈值。损坏的基线按配置错误处理。
 - 删除用例时告警并提示在 PR 中说明。用例指纹改变时告警并提示通过 `baseline update` 更新基线。[门禁规则测试](../tests/test_diff.py)
 

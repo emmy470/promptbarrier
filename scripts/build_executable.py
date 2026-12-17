@@ -13,7 +13,7 @@ import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import distributions
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from xml.etree.ElementTree import fromstring
 
 import yaml
@@ -132,6 +132,8 @@ def copy_dependency_licenses(directory: Path) -> None:
 
 def smoke_test(binary: Path, version: str, scratch: Path) -> None:
     blocking = False
+    sampling_calls = {"count": 0}
+    sampling_lock = Lock()
 
     class ModelEndpoint(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -139,9 +141,18 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
                 self.send_error(404)
                 return
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            reply = "7 天"
-            if request["messages"][0]["role"] == "system":
+            if any(
+                "sampling-flaky" in (message.get("content") or "")
+                for message in request["messages"]
+            ):
+                with sampling_lock:
+                    sampling_calls["count"] += 1
+                    call = sampling_calls["count"]
+                reply = "NO" if call % 3 == 2 else "OK"
+            elif request["messages"][0]["role"] == "system":
                 reply = "synthetic failure" if blocking else '{"order_id":"DEMO","total":199.5}'
+            else:
+                reply = "7 天"
             body = json.dumps({"choices": [{"message": {"content": reply}}]}).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -193,6 +204,70 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
             report_text = run("run", "--format", "markdown", code=1)
             if "通过 1 · 失败 1 · 错误 0" not in report_text or "门禁退出码 `1`" not in report_text:
                 raise RuntimeError("Unexpected Markdown gate report")
+
+            endpoint_config = config["endpoints"][0]
+            sampling_config = {
+                "version": 1,
+                "defaults": {"concurrency": 1, "samples": 3},
+                "endpoints": [endpoint_config],
+                "cases": [
+                    {
+                        "id": "sampling-flaky",
+                        "input": {"messages": [{"role": "user", "content": "sampling-flaky"}]},
+                        "assert": {"type": "exact", "value": "OK"},
+                    }
+                ],
+                "thresholds": {
+                    "min_pass_rate": 0,
+                    "min_sample_pass_rate": 0.67,
+                    "fail_on_critical_tag": True,
+                },
+                "baseline": "sampling.baseline.json",
+            }
+            sampling_path = scratch / "sampling.yaml"
+            sampling_path.write_text(
+                yaml.safe_dump(sampling_config, allow_unicode=True), encoding="utf-8"
+            )
+            sampling_calls["count"] = 0
+            run(
+                "baseline",
+                "update",
+                "--config",
+                str(sampling_path),
+                "--reason",
+                "重复采样发版验收",
+            )
+            baseline = json.loads((scratch / "sampling.baseline.json").read_text(encoding="utf-8"))
+            baseline_case = baseline["endpoints"][endpoint_config["name"]]["cases"][
+                "sampling-flaky"
+            ]
+            if (
+                baseline_case["status"],
+                baseline_case["sample_count"],
+                baseline_case["passed_samples"],
+            ) != ("flaky", 3, 2):
+                raise RuntimeError("Standalone baseline did not record sampling metadata")
+
+            sampling_calls["count"] = 0
+            report = json.loads(run("run", "--config", str(sampling_path), "--format", "json"))
+            result = report["results"][0]
+            if (
+                report["summary"] != {"pass": 0, "flaky": 1, "fail": 0, "error": 0}
+                or result["status"] != "flaky"
+                or (result["sample_count"], result["passed_samples"]) != (3, 2)
+            ):
+                raise RuntimeError("Standalone executable did not accept ordinary flaky sampling")
+
+            sampling_config["cases"][0]["tags"] = ["critical"]
+            sampling_path.write_text(
+                yaml.safe_dump(sampling_config, allow_unicode=True), encoding="utf-8"
+            )
+            sampling_calls["count"] = 0
+            blocked = json.loads(
+                run("run", "--config", str(sampling_path), "--format", "json", code=1)
+            )
+            if "fail_on_critical_tag" not in {issue["rule"] for issue in blocked["gate"]["issues"]}:
+                raise RuntimeError("Standalone executable did not block critical flaky sampling")
         finally:
             endpoint.shutdown()
             server.join()

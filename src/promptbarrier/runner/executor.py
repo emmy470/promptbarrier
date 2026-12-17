@@ -20,6 +20,7 @@ from promptbarrier.runner.providers import (
     ProviderTransportError,
     request_completion,
 )
+from promptbarrier.sampling import effective_samples
 
 _MAX_ATTEMPTS = 3
 _INITIAL_BACKOFF_S = 0.5
@@ -31,6 +32,7 @@ class CompletionRequest:
     endpoint: Endpoint
     case_id: str
     input: CaseInput
+    sample: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +50,7 @@ class ExecutionResult:
     latency_ms: float
     completion: Completion | None
     error: ExecutionError | None
+    sample: int = 0
 
     @property
     def status(self) -> Literal["ok", "error"]:
@@ -57,9 +60,10 @@ class ExecutionResult:
 async def execute(client: httpx.AsyncClient, config: GateConfig) -> list[ExecutionResult]:
     """Run every endpoint/case pair and return results in configuration order."""
     requests = (
-        CompletionRequest(endpoint, case.id, case.input)
+        CompletionRequest(endpoint, case.id, case.input, sample)
         for endpoint in config.endpoints
         for case in config.cases
+        for sample in range(effective_samples(config.defaults, case))
     )
     return await execute_requests(client, config.defaults, requests)
 
@@ -122,6 +126,7 @@ async def _execute_request(
         latency_ms=elapsed_s * 1000,
         completion=completion,
         error=error,
+        sample=request.sample,
     )
 
 
