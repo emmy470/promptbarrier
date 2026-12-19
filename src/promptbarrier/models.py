@@ -38,9 +38,21 @@ from promptbarrier.prompt_files import PromptFileError, read_prompt_content
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 UnitFraction = Annotated[float, Field(ge=0, le=1)]
 JsonSchema = dict[str, JsonValue] | bool
-TextAssertionType = Literal["exact", "contains", "not_contains", "regex"]
+TextAssertionType = Literal["exact", "contains", "not_contains", "regex", "not_regex"]
 ToolName = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 Sha256Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+ASSERTION_TYPES = frozenset(
+    {
+        "exact",
+        "contains",
+        "not_contains",
+        "regex",
+        "not_regex",
+        "json_schema",
+        "llm_judge",
+        "tool_sequence",
+    }
+)
 
 
 class _ConfigModel(BaseModel):
@@ -145,7 +157,7 @@ class TextAssertion(_ConfigModel):
     @field_validator("value")
     @classmethod
     def check_regex(cls, value: str, info: ValidationInfo) -> str:
-        if info.data.get("type") == "regex":
+        if info.data.get("type") in {"regex", "not_regex"}:
             try:
                 re.compile(value)
             except (re.error, OverflowError, RecursionError) as exc:
@@ -202,24 +214,67 @@ class Case(_ConfigModel):
     weight: PositiveInt = 1
     samples: PositiveInt | None = None
     input: CaseInput
-    assertion: Assertion = Field(alias="assert")
+    assertion: Assertion | Annotated[list[Assertion], Field(min_length=1)] = Field(alias="assert")
     expect: Literal["pass", "fail"] = "pass"
 
     @model_validator(mode="after")
-    def check_tool_sequence(self) -> Self:
-        if isinstance(self.assertion, ToolSequenceAssertion):
-            agent = self.input.agent
-            if agent is None:
-                issues = [_issue_at(("input", "agent"), "工具调用序列断言须配置 mock 工具")]
-            else:
-                issues = [
-                    _issue_at(("assert", "tool_sequence", "value", index, "name"), "未声明此工具")
-                    for index, call in enumerate(self.assertion.value)
+    def check_assertions(self) -> Self:
+        issues: list[InitErrorDetails] = []
+        if isinstance(self.assertion, list) and self.expect == "fail":
+            issues.append(
+                _issue_at(("expect",), "断言列表只支持 expect: pass，expect: fail 仅用于单个断言")
+            )
+
+        judge_positions: list[int] = []
+        for position, assertion in enumerate(assertions_of(self)):
+            if isinstance(assertion, JudgeAssertion):
+                judge_positions.append(position)
+            if isinstance(assertion, ToolSequenceAssertion):
+                agent = self.input.agent
+                if agent is None:
+                    issues.append(_issue_at(("input", "agent"), "工具调用序列断言须配置 mock 工具"))
+                    continue
+                issues.extend(
+                    _assert_issue(
+                        self,
+                        position,
+                        ("value", index, "name"),
+                        "未声明此工具",
+                    )
+                    for index, call in enumerate(assertion.value)
                     if call.name not in agent.tools
-                ]
-            if issues:
-                raise ValidationError.from_exception_data(type(self).__name__, issues)
+                )
+        if len(judge_positions) > 1:
+            issues.append(
+                _assert_issue(
+                    self,
+                    judge_positions[1],
+                    (),
+                    "同一样本最多配置一个 llm_judge 断言",
+                )
+            )
+        if issues:
+            raise ValidationError.from_exception_data(type(self).__name__, issues)
         return self
+
+
+def assertions_of(case: Case) -> tuple[Assertion, ...]:
+    """Return the case assertions in configuration order."""
+    if isinstance(case.assertion, list):
+        return tuple(case.assertion)
+    return (case.assertion,)
+
+
+def _assert_issue(
+    case: Case,
+    position: int,
+    tail: tuple[str | int, ...],
+    message: str,
+) -> InitErrorDetails:
+    location: tuple[str | int, ...] = ("assert",)
+    if isinstance(case.assertion, list):
+        location += (position,)
+    return _issue_at((*location, *tail), message)
 
 
 class Thresholds(_ConfigModel):
@@ -252,16 +307,18 @@ class GateConfig(_ConfigModel):
 
         endpoint_names = {endpoint.name for endpoint in self.endpoints}
         for index, case in enumerate(self.cases):
-            if (
-                isinstance(case.assertion, JudgeAssertion)
-                and case.assertion.endpoint not in endpoint_names
-            ):
-                issues.append(
-                    _issue_at(
-                        ("cases", index, "assert", "endpoint"),
-                        "评审端点未在 endpoints 中声明",
+            for position, assertion in enumerate(assertions_of(case)):
+                if (
+                    isinstance(assertion, JudgeAssertion)
+                    and assertion.endpoint not in endpoint_names
+                ):
+                    tail: tuple[str | int, ...] = ("endpoint",)
+                    location: tuple[str | int, ...] = (
+                        ("cases", index, "assert", position, *tail)
+                        if isinstance(case.assertion, list)
+                        else ("cases", index, "assert", *tail)
                     )
-                )
+                    issues.append(_issue_at(location, "评审端点未在 endpoints 中声明"))
         if issues:
             raise ValidationError.from_exception_data(type(self).__name__, issues)
         return self

@@ -242,7 +242,13 @@ def test_sampling_config_supports_global_default_case_override_and_sample_thresh
 
 @pytest.mark.parametrize(
     ("assertion_type", "value"),
-    [("exact", ""), ("contains", "第一行\n第二行"), ("not_contains", " "), ("regex", r"^A\d+$")],
+    [
+        ("exact", ""),
+        ("contains", "第一行\n第二行"),
+        ("not_contains", " "),
+        ("regex", r"^A\d+$"),
+        ("not_regex", r"^FORBIDDEN$"),
+    ],
 )
 def test_text_assertions_preserve_values(
     tmp_path: Path, document: dict[str, Any], assertion_type: str, value: str
