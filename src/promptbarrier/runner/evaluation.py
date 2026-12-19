@@ -11,6 +11,7 @@ from promptbarrier.assertions.json_schema import evaluate_json_schema
 from promptbarrier.assertions.tool_sequence import evaluate_tool_sequence
 from promptbarrier.config import ConfigError
 from promptbarrier.models import (
+    Assertion,
     Case,
     Endpoint,
     GateConfig,
@@ -18,6 +19,7 @@ from promptbarrier.models import (
     JudgeAssertion,
     TextAssertion,
     ToolSequenceAssertion,
+    assertions_of,
 )
 from promptbarrier.runner.executor import (
     CompletionRequest,
@@ -31,6 +33,17 @@ from promptbarrier.sampling import CaseStatus, effective_samples
 
 
 @dataclass(frozen=True, slots=True)
+class AssertionOutcome:
+    """The result of one configured assertion in configuration order."""
+
+    index: int
+    type: str
+    passed: bool
+    reason: str | None = None
+    score: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class SampleResult:
     sample: int
     execution: ExecutionResult
@@ -38,6 +51,7 @@ class SampleResult:
     assertion: AssertionResult | None = None
     error: ExecutionError | None = None
     judge: ExecutionResult | None = None
+    assertion_results: tuple[AssertionOutcome, ...] = ()
 
     @property
     def assertion_status(self) -> Literal["pass", "fail"] | None:
@@ -58,7 +72,11 @@ class SampleResult:
         if self.status == "pass":
             return None
         assert self.assertion is not None
-        return self.assertion.reason or "用例预期断言失败，实际通过"
+        if self.assertion.reason is not None:
+            return self.assertion.reason
+        if self.expect == "fail":
+            return "用例预期断言失败，实际通过"
+        return "断言未通过"
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,12 +240,23 @@ async def evaluate(
     judge_requests: dict[tuple[str, str, int], CompletionRequest] = {}
     for execution in executions:
         case = cases[execution.case_id]
-        assertion = case.assertion
-        if isinstance(assertion, JudgeAssertion) and execution.completion is not None:
+        judge_assertion = next(
+            (
+                assertion
+                for assertion in assertions_of(case)
+                if isinstance(assertion, JudgeAssertion)
+            ),
+            None,
+        )
+        if (
+            judge_assertion is not None
+            and execution.error is None
+            and execution.completion is not None
+        ):
             judge_requests[execution.endpoint_name, case.id, execution.sample] = CompletionRequest(
-                endpoints[assertion.endpoint],
+                endpoints[judge_assertion.endpoint],
                 case.id,
-                judge_input(assertion, case.input, execution.completion.text),
+                judge_input(judge_assertion, case.input, execution.completion.text),
                 execution.sample,
             )
     judge_results = await execute_requests(client, config.defaults, judge_requests.values())
@@ -255,37 +284,95 @@ async def evaluate(
 def _evaluate_sample(
     case: Case, execution: ExecutionResult, judge: ExecutionResult | None
 ) -> SampleResult:
-    error = execution.error or (judge.error if judge is not None else None)
-    if error is not None:
-        return SampleResult(execution.sample, execution, case.expect, error=error, judge=judge)
+    if execution.error is not None:
+        return SampleResult(
+            execution.sample, execution, case.expect, error=execution.error, judge=judge
+        )
 
     assert execution.completion is not None
-    try:
-        if isinstance(case.assertion, TextAssertion):
-            result = evaluate_text(case.assertion, execution.completion.text)
-        elif isinstance(case.assertion, JsonSchemaAssertion):
-            result = evaluate_json_schema(case.assertion, execution.completion.text)
-        elif isinstance(case.assertion, ToolSequenceAssertion):
-            result = evaluate_tool_sequence(case.assertion, execution.completion.tool_calls)
-        else:
-            assert judge is not None and judge.completion is not None
-            result = evaluate_judge(case.assertion, judge.completion.text)
-    except ConfigError as exc:
-        return SampleResult(
-            execution.sample,
-            execution,
-            case.expect,
-            error=ExecutionError("config", str(exc)),
+    outcomes: list[AssertionOutcome] = []
+    errors: list[ExecutionError] = []
+    for index, assertion in enumerate(assertions_of(case)):
+        if isinstance(assertion, JudgeAssertion):
+            if judge is None:
+                errors.append(
+                    ExecutionError("response", f"评审端点 {assertion.endpoint} 未返回结果")
+                )
+                continue
+            if judge.error is not None:
+                errors.append(judge.error)
+                continue
+            assert judge.completion is not None
+        try:
+            result = _evaluate_assertion(assertion, execution, judge)
+        except ConfigError as exc:
+            errors.append(ExecutionError("config", str(exc)))
+            continue
+        except ProviderResponseError as exc:
+            errors.append(ExecutionError("response", str(exc)))
+            continue
+        outcomes.append(
+            AssertionOutcome(
+                index=index,
+                type=assertion.type,
+                passed=result.passed,
+                reason=result.reason,
+                score=result.score,
+            )
         )
-    except ProviderResponseError as exc:
+
+    if errors:
+        primary_error = next((error for error in errors if error.kind == "config"), errors[0])
         return SampleResult(
             execution.sample,
             execution,
             case.expect,
-            error=ExecutionError("response", str(exc)),
+            error=primary_error,
             judge=judge,
+            assertion_results=tuple(outcomes),
         )
-    return SampleResult(execution.sample, execution, case.expect, assertion=result, judge=judge)
+
+    assertion_result = _combine_outcomes(tuple(outcomes))
+    return SampleResult(
+        execution.sample,
+        execution,
+        case.expect,
+        assertion=assertion_result,
+        judge=judge,
+        assertion_results=tuple(outcomes),
+    )
+
+
+def _evaluate_assertion(
+    assertion: Assertion,
+    execution: ExecutionResult,
+    judge: ExecutionResult | None,
+) -> AssertionResult:
+    assert execution.completion is not None
+    if isinstance(assertion, TextAssertion):
+        return evaluate_text(assertion, execution.completion.text)
+    if isinstance(assertion, JsonSchemaAssertion):
+        return evaluate_json_schema(assertion, execution.completion.text)
+    if isinstance(assertion, ToolSequenceAssertion):
+        return evaluate_tool_sequence(assertion, execution.completion.tool_calls)
+    assert judge is not None and judge.completion is not None
+    return evaluate_judge(assertion, judge.completion.text)
+
+
+def _combine_outcomes(outcomes: tuple[AssertionOutcome, ...]) -> AssertionResult:
+    if len(outcomes) == 1:
+        outcome = outcomes[0]
+        return AssertionResult(outcome.passed, outcome.reason, outcome.score)
+    score = next((outcome.score for outcome in outcomes if outcome.score is not None), None)
+    passed = all(outcome.passed for outcome in outcomes)
+    if passed:
+        return AssertionResult(True, score=score)
+    reasons = [
+        f"断言 {outcome.index + 1}（{outcome.type}）：{outcome.reason or '未通过'}"
+        for outcome in outcomes
+        if not outcome.passed
+    ]
+    return AssertionResult(False, "；".join(reasons), score)
 
 
 def _aggregate_case(case: Case, sample_results: tuple[SampleResult, ...]) -> CaseResult:
@@ -310,7 +397,9 @@ def _sample_failure(index: int, total: int, sample: SampleResult) -> str:
     if sample.error is not None:
         return f"{label} 执行失败：{sample.error.message}"
     if sample.assertion is not None:
-        reason = sample.assertion.reason or "用例预期断言失败，实际通过"
+        reason = sample.assertion.reason or (
+            "用例预期断言失败，实际通过" if sample.expect == "fail" else "断言未通过"
+        )
     else:
         reason = "用例未获得有效断言结果"
     return f"{label}：{reason}"

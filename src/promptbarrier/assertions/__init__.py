@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from promptbarrier.assertions.contains import contains_text, excludes_text
 from promptbarrier.assertions.exact import matches_exactly
-from promptbarrier.assertions.regex import matches_regex
+from promptbarrier.assertions.regex import excludes_regex, matches_regex
 from promptbarrier.models import TextAssertion, TextAssertionType
 
 
@@ -21,6 +21,7 @@ _TEXT_ASSERTIONS: dict[TextAssertionType, tuple[Callable[[str, str], bool], str]
     "contains": (contains_text, "回复缺少指定文本"),
     "not_contains": (excludes_text, "回复包含禁止文本"),
     "regex": (matches_regex, "回复未匹配指定正则表达式"),
+    "not_regex": (excludes_regex, "回复匹配了禁止的正则表达式"),
 }
 
 
