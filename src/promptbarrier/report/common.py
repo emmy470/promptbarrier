@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Iterator, Sequence
 
 from promptbarrier.baseline.diff import EndpointDiff, EndpointMetrics, GateIssue, GateResult
-from promptbarrier.runner.evaluation import CaseResult
+from promptbarrier.runner.evaluation import AssertionOutcome, CaseResult, SampleResult
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
@@ -39,6 +39,34 @@ def sampling_line(results: Sequence[CaseResult]) -> str:
     passed = sum(result.passed_samples for result in results)
     total = sum(result.total_samples for result in results)
     return f"样本通过 {passed}/{total}"
+
+
+def assertion_label(outcome: AssertionOutcome) -> str:
+    return f"断言 {outcome.number}（{outcome.type}）"
+
+
+def assertion_line(outcome: AssertionOutcome) -> str:
+    line = f"{assertion_label(outcome)} {outcome.status.upper()}"
+    if outcome.error is not None:
+        line += f"（{outcome.error.kind}）"
+    if outcome.score is not None:
+        line += f" 得分 {outcome.score:g}"
+    if outcome.reason is not None and outcome.status != "pass":
+        line += f" — {single_line(outcome.reason)}"
+    return line
+
+
+def has_multiple_assertions(results: Sequence[CaseResult]) -> bool:
+    return any(len(sample.assertion_results) > 1 for result in results for sample in result.samples)
+
+
+def assertion_counts(samples: Sequence[SampleResult]) -> tuple[int, int, int, int]:
+    """Return total, passed, failed, and errored assertion outcomes."""
+    outcomes = [outcome for sample in samples for outcome in sample.assertion_results]
+    passed = sum(outcome.status == "pass" for outcome in outcomes)
+    failed = sum(outcome.status == "fail" for outcome in outcomes)
+    errored = sum(outcome.status == "error" for outcome in outcomes)
+    return len(outcomes), passed, failed, errored
 
 
 def single_line(text: str) -> str:

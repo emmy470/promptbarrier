@@ -208,3 +208,37 @@ def test_long_report_keeps_complete_utf8_rows_and_full_file(
     head, note = preview.split("\n\n> ")
     assert head.endswith(row.rstrip("\n")) and report.startswith(head)
     assert "完整报告" in note
+
+
+def test_action_summary_includes_multi_assertion_details_without_raw_reply(
+    action_paths: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_file, output, summary = action_paths
+    document = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    document["cases"] = [
+        {
+            "id": "multi-action",
+            "input": {"messages": [{"role": "user", "content": "multi-action"}]},
+            "assert": [
+                {"type": "contains", "value": "OK"},
+                {"type": "not_regex", "value": "FORBIDDEN"},
+                {"type": "exact", "value": "EXPECTED"},
+            ],
+        }
+    ]
+    config_file.write_text(
+        yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    raw_reply = "OK SYNTHETIC-RAW-REPLY"
+    mock_http(monkeypatch, lambda _: completion(raw_reply))
+
+    github_action.main()
+
+    assert read_outputs(output)["exit-code"] == "1"
+    report = unescape(summary.read_text(encoding="utf-8"))
+    assert "### 逐断言结果" in report
+    assert "| local-demo | multi-action | 1 | contains | PASS |" in report
+    assert "| local-demo | multi-action | 2 | not_regex | PASS |" in report
+    assert "| local-demo | multi-action | 3 | exact | FAIL |" in report
+    assert "回复与期望文本不完全一致" in report
+    assert raw_reply not in report

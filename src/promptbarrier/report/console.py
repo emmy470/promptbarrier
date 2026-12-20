@@ -6,7 +6,14 @@ from rich.console import Console
 from rich.text import Text
 
 from promptbarrier.baseline.diff import GateResult
-from promptbarrier.report.common import count_line, gate_lines, single_line, summarize
+from promptbarrier.report.common import (
+    assertion_line,
+    count_line,
+    gate_lines,
+    has_multiple_assertions,
+    single_line,
+    summarize,
+)
 from promptbarrier.runner.evaluation import CaseResult
 
 _STATUS_STYLES = {
@@ -33,12 +40,31 @@ def render_console(
         if reason is not None:
             text.append(f" — {single_line(reason)}")
         text.append("\n")
+        if has_multiple_assertions([result]):
+            _append_assertion_lines(text, result)
     text.append(count_line(summary), style="bold")
     if gate is not None:
         for line in gate_lines(gate):
             text.append("\n")
             text.append(line, style=_STATUS_STYLES.get(line.partition(" ")[0], ""))
     return text
+
+
+def _append_assertion_lines(text: Text, result: CaseResult) -> None:
+    for sample_index, sample in enumerate(result.samples, start=1):
+        if result.total_samples > 1:
+            text.append(
+                f"  样本 {sample_index}/{result.total_samples}（{sample.status.upper()}）\n"
+            )
+            indent = "    "
+        else:
+            indent = "  "
+        if sample.assertion_results:
+            for outcome in sample.assertion_results:
+                text.append(f"{indent}{assertion_line(outcome)}\n")
+            continue
+        reason = single_line(sample.reason or "无有效断言结果")
+        text.append(f"{indent}未执行断言 — {reason}\n")
 
 
 def print_console(

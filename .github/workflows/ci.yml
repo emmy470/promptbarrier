@@ -110,6 +110,82 @@ jobs:
           asyncio.run(main())
           PY
 
+      - name: Multi-assertion wheel smoke test
+        run: |
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" - <<'PY'
+          import asyncio
+          import json
+          from xml.etree.ElementTree import fromstring
+
+          import httpx
+
+          from promptbarrier.baseline.diff import evaluate_gate
+          from promptbarrier.models import GateConfig
+          from promptbarrier.report import OutputFormat, render_results
+          from promptbarrier.runner.evaluation import evaluate
+
+          async def main():
+              config = GateConfig.model_validate(
+                  {
+                      "version": 1,
+                      "defaults": {"concurrency": 1},
+                      "endpoints": [
+                          {
+                              "name": "candidate",
+                              "provider": "openai-compatible",
+                              "base_url": "https://candidate.example.test/v1",
+                              "model": "synthetic-candidate",
+                          }
+                      ],
+                      "cases": [
+                          {
+                              "id": "case-1",
+                              "input": {
+                                  "messages": [{"role": "user", "content": "case-1"}]
+                              },
+                              "assert": [
+                                  {"type": "contains", "value": "SECRET"},
+                                  {"type": "not_regex", "value": "BAD"},
+                              ],
+                          }
+                      ],
+                  }
+              )
+
+              def respond(request):
+                  return httpx.Response(
+                      200,
+                      json={"choices": [{"message": {"content": "SECRET-BAD"}}]},
+                  )
+
+              async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+                  results = await evaluate(client, config)
+              gate = evaluate_gate(config, results)
+              assert gate.exit_code == 1
+              assert [item.status for item in results[0].samples[0].assertion_results] == [
+                  "pass",
+                  "fail",
+              ]
+              reports = {
+                  output_format: render_results(results, output_format, gate=gate)
+                  for output_format in OutputFormat
+              }
+              assert all("SECRET-BAD" not in report for report in reports.values())
+              document = json.loads(reports[OutputFormat.JSON])
+              assert [item["status"] for item in document["results"][0]["assertions"]] == [
+                  "pass",
+                  "fail",
+              ]
+              assert "### 逐断言结果" in reports[OutputFormat.MARKDOWN]
+              suite = fromstring(reports[OutputFormat.JUNIT])
+              property_node = suite.find(
+                  "properties/property[@name='promptbarrier.assertions.total']"
+              )
+              assert property_node is not None and property_node.get("value") == "2"
+
+          asyncio.run(main())
+          PY
+
       - name: Initialize prompts and verify the first CI gate
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" examples/init-from-prompts/run_mock.py

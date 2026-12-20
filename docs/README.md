@@ -6,6 +6,7 @@
 | 从已有提示词接入 CI | [初始化与首次 CI 示例](../examples/init-from-prompts/README.md) |
 | 让门禁直接读取提示词源文件 | [文件引用配置](gate-config.md#提示词源文件引用) · [合成示例](../examples/file-references/README.md) |
 | 处理模型输出波动，区分 `flaky` 与失败 | [重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁) · [常见问题](faq.md#采样与-flaky-怎么判定) |
+| 同一条用例组合多个断言或禁止正则命中 | [单用例多断言](gate-config.md#单用例多断言) |
 | 在没有模型密钥的情况下试跑 | [客服工单摘要示例](../examples/support-summary/README.md#本机-mock) |
 | 检查 Agent 的工具调用顺序和参数 | [多步用例配置](gate-config.md#agent-多步用例) · [退款流程示例](../examples/agent-tools/README.md) |
 | 定义端点、测试用例和断言 | [配置契约](gate-config.md#顶层字段) |

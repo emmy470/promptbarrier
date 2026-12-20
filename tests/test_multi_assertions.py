@@ -20,6 +20,7 @@ from promptbarrier.runner.evaluation import (
     evaluate,
     evaluation_error_code,
 )
+from promptbarrier.runner.executor import ExecutionError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -632,8 +633,16 @@ async def test_judge_response_error_preserves_other_results_and_returns_three() 
     assert result.status == "error"
     assert sample.error is not None and sample.error.kind == "response"
     assert sample.assertion is None
+    response_message = "评审端点 review 须返回 JSON 对象，score 为 0 到 1 的数值"
     assert sample.assertion_results == (
         AssertionOutcome(0, "exact", False, "回复与期望文本不完全一致"),
+        AssertionOutcome(
+            1,
+            "llm_judge",
+            False,
+            response_message,
+            error=ExecutionError("response", response_message),
+        ),
         AssertionOutcome(2, "not_regex", True),
     )
     assert evaluation_error_code(results) == 3
@@ -671,8 +680,24 @@ async def test_schema_config_error_takes_priority_and_preserves_other_results() 
     sample = result.samples[0]
     assert result.status == "error"
     assert sample.error is not None and sample.error.kind == "config"
+    config_message = "JSON Schema 引用无法在本地解析"
+    http_message = "端点 review 返回 HTTP 403"
     assert sample.assertion_results == (
         AssertionOutcome(0, "contains", True),
+        AssertionOutcome(
+            1,
+            "json_schema",
+            False,
+            config_message,
+            error=ExecutionError("config", config_message),
+        ),
+        AssertionOutcome(
+            2,
+            "llm_judge",
+            False,
+            http_message,
+            error=ExecutionError("http", http_message, 403),
+        ),
         AssertionOutcome(3, "not_regex", True),
     )
     assert evaluation_error_code(results) == 2

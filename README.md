@@ -33,12 +33,12 @@ promptbarrier --version
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.5.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.6.0"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.5.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.5.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.6.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.6.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.5.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.6.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 快速开始
 
@@ -95,7 +95,7 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 | `promptbarrier compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
 | `promptbarrier --help` | 查看命令与参数 |
 
-报告支持终端文本、Markdown、JSON 和 JUnit。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
+报告支持终端文本、Markdown、JSON 和 JUnit；多断言用例会在五种输出中列出逐断言结果。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
 
 ## 配置示例
 
@@ -162,6 +162,28 @@ thresholds:
 
 每条端点与用例独立采样并共用并发上限。全部样本通过为 `pass`，部分通过为 `flaky`，全部断言失败为 `fail`，任一样本最终执行失败返回退出码 `3`。例如 3 次采样中 2 次通过时，`min_sample_pass_rate: 0.67` 放行普通 `flaky` 用例，但 `critical` 用例仍会阻断。token 与估算费用累计全部样本，端点 P95 使用全部样本延迟。终端、Markdown、JSON、JUnit 和 GitHub Action 报告均列出采样数、通过样本和失败样本诊断。默认单样本的 `gate.yaml` 与 v1 基线保持兼容。[重复采样与 flaky 门禁](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
 
+## 单用例多断言
+
+同一条用例可在 `assert` 中配置单个断言对象或非空断言列表。列表中的断言按配置顺序全部执行，全部通过才判定通过。列表只支持 `expect: pass`，且同一用例最多配置一个 `llm_judge`。新增 `not_regex` 文本断言，回复命中禁止的正则表达式时失败。
+
+```yaml
+cases:
+  - id: invoice-resend
+    input:
+      messages:
+        - role: user
+          content: 客户反馈电子发票未收到。
+    assert:
+      - type: json_schema
+        json_schema:
+          type: object
+          required: [summary]
+      - type: not_regex
+        value: "@"
+```
+
+每个断言保留从 `1` 开始的编号、类型、`pass` / `fail` / `error` 状态、失败原因与评审得分。终端、Markdown、JSON、JUnit 和 GitHub Action 报告均展示逐断言结果；单个断言对象继续兼容旧配置、JSON 字段和 v1 基线。[多断言与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#单用例多断言)
+
 ## CI 集成
 
 用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将配置和 `gate.baseline.json` 提交到仓库，再在 Actions secrets 中设置 `MODEL_API_KEY`。把下方工作流保存到 `.github/workflows/prompt-regression.yml`。[GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier) · [Action 输入与权限](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
@@ -182,7 +204,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.5.0
+      - uses: emmy470/promptbarrier@v0.6.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -231,6 +253,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] 从现有提示词文件生成用例骨架
 - [x] 直接引用提示词源文件，并在源文件变化时更新用例指纹
 - [x] 可选重复采样、`flaky` 诊断与样本通过率门禁
+- [x] 单用例多断言、`not_regex` 与逐断言报告
 
 ## 许可、贡献与中文文档
 

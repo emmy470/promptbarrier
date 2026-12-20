@@ -41,6 +41,18 @@ class AssertionOutcome:
     passed: bool
     reason: str | None = None
     score: float | None = None
+    error: ExecutionError | None = None
+
+    @property
+    def status(self) -> Literal["pass", "fail", "error"]:
+        if self.error is not None:
+            return "error"
+        return "pass" if self.passed else "fail"
+
+    @property
+    def number(self) -> int:
+        """One-based assertion number shown in reports and failure summaries."""
+        return self.index + 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,21 +307,26 @@ def _evaluate_sample(
     for index, assertion in enumerate(assertions_of(case)):
         if isinstance(assertion, JudgeAssertion):
             if judge is None:
-                errors.append(
-                    ExecutionError("response", f"评审端点 {assertion.endpoint} 未返回结果")
-                )
+                error = ExecutionError("response", f"评审端点 {assertion.endpoint} 未返回结果")
+                errors.append(error)
+                outcomes.append(_error_outcome(index, assertion.type, error))
                 continue
             if judge.error is not None:
                 errors.append(judge.error)
+                outcomes.append(_error_outcome(index, assertion.type, judge.error))
                 continue
             assert judge.completion is not None
         try:
             result = _evaluate_assertion(assertion, execution, judge)
         except ConfigError as exc:
-            errors.append(ExecutionError("config", str(exc)))
+            error = ExecutionError("config", str(exc))
+            errors.append(error)
+            outcomes.append(_error_outcome(index, assertion.type, error))
             continue
         except ProviderResponseError as exc:
-            errors.append(ExecutionError("response", str(exc)))
+            error = ExecutionError("response", str(exc))
+            errors.append(error)
+            outcomes.append(_error_outcome(index, assertion.type, error))
             continue
         outcomes.append(
             AssertionOutcome(
@@ -343,6 +360,16 @@ def _evaluate_sample(
     )
 
 
+def _error_outcome(index: int, assertion_type: str, error: ExecutionError) -> AssertionOutcome:
+    return AssertionOutcome(
+        index=index,
+        type=assertion_type,
+        passed=False,
+        reason=error.message,
+        error=error,
+    )
+
+
 def _evaluate_assertion(
     assertion: Assertion,
     execution: ExecutionResult,
@@ -368,7 +395,7 @@ def _combine_outcomes(outcomes: tuple[AssertionOutcome, ...]) -> AssertionResult
     if passed:
         return AssertionResult(True, score=score)
     reasons = [
-        f"断言 {outcome.index + 1}（{outcome.type}）：{outcome.reason or '未通过'}"
+        f"断言 {outcome.number}（{outcome.type}）：{outcome.reason or '未通过'}"
         for outcome in outcomes
         if not outcome.passed
     ]

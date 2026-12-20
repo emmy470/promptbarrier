@@ -1,6 +1,6 @@
 # GitHub Action
 
-用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml`、被引用的提示词文件和基线文件提交到仓库。以下工作流固定使用 `v0.5.0`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md) · [提示词源文件引用](gate-config.md#提示词源文件引用) · [重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁) · [GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier)
+用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml`、被引用的提示词文件和基线文件提交到仓库。以下工作流固定使用 `v0.6.0`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。[配置与基线](gate-config.md) · [单用例多断言](gate-config.md#单用例多断言) · [重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁) · [GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier)
 
 ```yaml
 name: Prompt regression
@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - id: gate
-        uses: emmy470/promptbarrier@v0.5.0
+        uses: emmy470/promptbarrier@v0.6.0
         with:
           config: gate.yaml
           comment: "true"
@@ -45,7 +45,7 @@ jobs:
 
 ## 报告和检查结果
 
-Action 只运行一次评测。Job Summary 与 PR 评论展示同一份 Markdown，包含逐用例状态与诊断、加权通过率、样本通过数与 `flaky` 诊断、P95 延迟、费用和基线差值。重跑同一 PR 时更新原评论。较长的报告在两个位置都显示同一份预览，完整内容通过 `report-path` 取得。重复采样由 `gate.yaml` 的 `samples` 与 `min_sample_pass_rate` 配置控制，不需要额外 Action 输入。[报告内容](gate-config.md#报告格式)
+Action 只运行一次评测。Job Summary 与 PR 评论展示同一份 Markdown，包含逐用例状态与诊断、多断言逐条明细、加权通过率、样本通过数与 `flaky` 诊断、P95 延迟、费用和基线差值。重跑同一 PR 时更新原评论。较长的报告在两个位置都显示同一份预览，完整内容通过 `report-path` 取得。重复采样与多断言由 `gate.yaml` 的 `assert`、`samples` 与 `min_sample_pass_rate` 配置控制，不需要额外 Action 输入。[报告内容](gate-config.md#报告格式)
 
 Action 先写报告，再返回 `exit-code`。`0` 为通过，`1` 为门禁阻断，`2` 为配置错误，`3` 为执行错误（含任一样本最终执行失败）。后续步骤可用 `if: always()` 读取 `steps.gate.outputs.report-path` 获取本次评测的完整 Markdown 文件。
 

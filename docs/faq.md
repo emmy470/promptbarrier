@@ -49,6 +49,12 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 
 普通 `flaky` 用例是否放行由 `thresholds.min_sample_pass_rate` 控制，默认 `1.0`。设为 `0.67` 时，`2/3` 可以通过，`0.68` 仍会阻断。带 `critical` 标签的用例要求全部样本通过。启用 `fail_on_critical_tag` 时，关键用例出现 `flaky` 会直接阻断。token 与估算费用累计全部样本，P95 取全部样本延迟，报告会列出采样数、通过样本和失败样本诊断。[重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁)
 
+## 一个用例可以配置多个断言吗
+
+可以。`cases[].assert` 接受单个断言对象或非空断言列表。列表中的断言按配置顺序全部执行，全部通过才判定通过；列表只支持 `expect: pass`，同一用例最多配置一个 `llm_judge`。新增 `not_regex` 文本断言，回复命中禁止的正则表达式时失败；空正则表达式命中任意位置，因此总是失败。[多断言配置](gate-config.md#单用例多断言)
+
+多条断言失败时，用例说明按配置顺序汇总为 `断言 N（类型）：原因`。JSON 报告中，单样本逐断言结果位于 `results[].assertions`，多样本位于 `results[].samples[].assertions`，每项包含 `number`、`type`、`status`、`score`、`reason` 和 `error_kind`。终端、Markdown、JUnit 与 GitHub Action 报告同步展示逐断言结果。部分断言发生配置或评审错误时，配置错误优先返回退出码 `2`，其他执行错误返回 `3`，其他已执行断言的结果仍会保留。
+
 ## 为什么费用显示为未知
 
 用例缺少任一 token 计数或单价时，该用例和对应端点总费用均为 `null`。此时已配置但无法评估的费用门槛会告警，其他可评估的门槛照常检查。[门槛规则](gate-config.md#门槛)
