@@ -66,6 +66,7 @@ def _json_result(result: CaseResult) -> dict[str, object]:
         "error_kind": result.error.kind if result.error is not None else None,
         "http_status": result.error.http_status if result.error is not None else None,
         "judge": _request_metrics(result.judge) if result.judge is not None else None,
+        "assertions": _json_assertions(result.samples[0]),
     }
 
 
@@ -111,7 +112,22 @@ def _json_sample(sample: SampleResult, index: int) -> dict[str, object]:
         "error_kind": sample.error.kind if sample.error is not None else None,
         "http_status": sample.error.http_status if sample.error is not None else None,
         "judge": _request_metrics(sample.judge) if sample.judge is not None else None,
+        "assertions": _json_assertions(sample),
     }
+
+
+def _json_assertions(sample: SampleResult) -> list[dict[str, object]]:
+    return [
+        {
+            "number": outcome.number,
+            "type": outcome.type,
+            "status": outcome.status,
+            "score": outcome.score,
+            "reason": outcome.reason,
+            "error_kind": outcome.error.kind if outcome.error is not None else None,
+        }
+        for outcome in sample.assertion_results
+    ]
 
 
 def _sum_known(values: Iterable[int | None]) -> int | None:

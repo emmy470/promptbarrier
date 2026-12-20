@@ -149,6 +149,11 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
                     sampling_calls["count"] += 1
                     call = sampling_calls["count"]
                 reply = "NO" if call % 3 == 2 else "OK"
+            elif any(
+                "multi-assertion" in (message.get("content") or "")
+                for message in request["messages"]
+            ):
+                reply = '{"order_id":"DEMO-MULTI","note":"safe"}'
             elif request["messages"][0]["role"] == "system":
                 reply = "synthetic failure" if blocking else '{"order_id":"DEMO","total":199.5}'
             else:
@@ -268,6 +273,97 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
             )
             if "fail_on_critical_tag" not in {issue["rule"] for issue in blocked["gate"]["issues"]}:
                 raise RuntimeError("Standalone executable did not block critical flaky sampling")
+
+            multi_config = {
+                "version": 1,
+                "endpoints": [endpoint_config],
+                "cases": [
+                    {
+                        "id": "multi-pass",
+                        "input": {
+                            "messages": [{"role": "user", "content": "multi-assertion-pass"}]
+                        },
+                        "assert": [
+                            {
+                                "type": "json_schema",
+                                "json_schema": {
+                                    "type": "object",
+                                    "required": ["order_id", "note"],
+                                    "properties": {
+                                        "order_id": {"type": "string"},
+                                        "note": {"type": "string"},
+                                    },
+                                },
+                            },
+                            {"type": "contains", "value": "DEMO-MULTI"},
+                            {"type": "not_regex", "value": "(?i)secret"},
+                        ],
+                    },
+                    {
+                        "id": "multi-fail",
+                        "input": {
+                            "messages": [{"role": "user", "content": "multi-assertion-fail"}]
+                        },
+                        "assert": [
+                            {"type": "not_regex", "value": "DEMO-MULTI"},
+                            {"type": "contains", "value": "DEMO-MULTI"},
+                        ],
+                    },
+                ],
+            }
+            multi_path = scratch / "multi-assertions.yaml"
+            multi_path.write_text(
+                yaml.safe_dump(multi_config, allow_unicode=True), encoding="utf-8"
+            )
+            multi_report = json.loads(
+                run(
+                    "run",
+                    "--config",
+                    str(multi_path),
+                    "--format",
+                    "json",
+                    code=1,
+                )
+            )
+            first, second = multi_report["results"]
+            if [item["status"] for item in first["assertions"]] != ["pass", "pass", "pass"]:
+                raise RuntimeError("Standalone executable did not report passing assertions")
+            if [item["status"] for item in second["assertions"]] != ["fail", "pass"]:
+                raise RuntimeError("Standalone executable did not report failing assertions")
+            multi_text = run("run", "--config", str(multi_path), code=1)
+            if "断言 1（not_regex） FAIL" not in multi_text or "门禁退出码 1" not in multi_text:
+                raise RuntimeError("Standalone text report omitted multi-assertion details")
+            multi_markdown = run(
+                "run",
+                "--config",
+                str(multi_path),
+                "--format",
+                "markdown",
+                code=1,
+            )
+            if "### 逐断言结果" not in multi_markdown or "门禁退出码 `1`" not in multi_markdown:
+                raise RuntimeError("Standalone Markdown report omitted multi-assertion details")
+            multi_junit = fromstring(
+                run(
+                    "run",
+                    "--config",
+                    str(multi_path),
+                    "--format",
+                    "junit",
+                    code=1,
+                )
+            )
+            total = multi_junit.find("properties/property[@name='promptbarrier.assertions.total']")
+            failed = multi_junit.find(
+                "properties/property[@name='promptbarrier.assertions.failed']"
+            )
+            if (
+                total is None
+                or total.get("value") != "5"
+                or failed is None
+                or failed.get("value") != "1"
+            ):
+                raise RuntimeError("Standalone JUnit report omitted multi-assertion counts")
         finally:
             endpoint.shutdown()
             server.join()

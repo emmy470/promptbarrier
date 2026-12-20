@@ -35,12 +35,12 @@ promptbarrier --version
 You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.5.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.6.0"
 ```
 
-GitHub Releases provide standalone executables for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.5.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.5.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Releases provide standalone executables for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.6.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.6.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.5.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.6.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## Quick start
 
@@ -97,7 +97,7 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 | `promptbarrier compare --base before.json --head after.json` | Produce an offline endpoint and case diff for two baselines |
 | `promptbarrier --help` | Show commands and options |
 
-Reports support terminal text, Markdown, JSON, and JUnit.[Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
+Reports support terminal text, Markdown, JSON, and JUnit. Cases with multiple assertions include per-assertion results in all five outputs.[Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
 
 ## Configuration example
 
@@ -164,6 +164,28 @@ thresholds:
 
 Each endpoint and case is sampled independently under the shared concurrency limit. The aggregate status is `pass` when every sample passes, `flaky` when some pass, `fail` when none pass, and `error` with exit code `3` when any sample ends in an execution error. For example, when 2 of 3 samples pass, `min_sample_pass_rate: 0.67` accepts an ordinary `flaky` case while a `critical` case still blocks. Tokens and estimated cost accumulate across all samples, while endpoint P95 uses all sample latencies. Terminal, Markdown, JSON, JUnit, and GitHub Action reports show the sample count, passed samples, and failing-sample diagnostics. The default single-sample `gate.yaml` and v1 baselines remain compatible. [Repeated sampling and flaky gates](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
 
+## Multiple assertions per case
+
+A case can define `assert` as a single assertion object or a non-empty list. All assertions run in configuration order and must pass for the sample to pass. Assertion lists require `expect: pass` and allow at most one `llm_judge`. The new `not_regex` text assertion fails when the reply matches the forbidden Python regular expression.
+
+```yaml
+cases:
+  - id: invoice-resend
+    input:
+      messages:
+        - role: user
+          content: The customer did not receive the electronic invoice.
+    assert:
+      - type: json_schema
+        json_schema:
+          type: object
+          required: [summary]
+      - type: not_regex
+        value: "@"
+```
+
+Each assertion keeps its one-based number, type, `pass` / `fail` / `error` status, failure reason, and judge score. Terminal, Markdown, JSON, JUnit, and GitHub Action reports include per-assertion details. Single-assertion configs remain compatible with existing JSON fields and v1 baselines.[Multiple assertions and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#单用例多断言)
+
 ## CI integration
 
 Create a baseline with `promptbarrier baseline update --config gate.yaml --reason "Create the CI baseline"`, commit the configuration and `gate.baseline.json`, then provide `MODEL_API_KEY` in Actions secrets. Save the workflow below as `.github/workflows/prompt-regression.yml`.[GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier) · [Action inputs and permissions](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
@@ -184,7 +206,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.5.0
+      - uses: emmy470/promptbarrier@v0.6.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -233,6 +255,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 - [x] Case skeleton generation from existing prompt files
 - [x] Direct prompt-file references with case fingerprints that change when source files change
 - [x] Optional repeated sampling, `flaky` diagnostics, and sample-pass-rate gates
+- [x] Multiple assertions per case, `not_regex`, and per-assertion reports
 
 ## License, contributions, and documentation
 

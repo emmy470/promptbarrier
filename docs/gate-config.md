@@ -12,7 +12,7 @@ except ConfigError as error:
     print(error)
 ```
 
-`load_config()` 默认读取当前目录的 `gate.yaml`，支持 UTF-8 文件及可选的 BOM。字段错误使用 `cases[0].assert.value` 这样的路径，列表索引从 0 开始。YAML 格式错误和重复键报告行、列。[合成配置](../examples/gate.yaml)
+`load_config()` 默认读取当前目录的 `gate.yaml`，支持 UTF-8 文件及可选的 BOM。字段错误使用 `cases[0].assert.value` 或 `cases[0].assert[1].value` 这样的路径，列表索引从 0 开始。YAML 格式错误和重复键报告行、列。[合成配置](../examples/gate.yaml)
 
 ## 从已有提示词生成配置
 
@@ -45,7 +45,7 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 
 - 端点填写 `name`、`provider: openai-compatible`、`base_url` 和 `model`。基础地址使用 HTTP 或 HTTPS，凭据由 `api_key_env` 声明的环境变量提供。无需认证的端点可省略 `api_key_env`，也可填 `null` 或 `""`。
 - `price_per_1k_input` 和 `price_per_1k_output` 可各自省略，填写时使用非负数，单位为 USD / 千 token。
-- 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。消息包含角色和 `content` 或 `content_file` 之一，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
+- 每条用例填写 `id`、非空的 `input.messages` 列表，以及一个 `assert`。`assert` 可以是单个断言对象或非空断言列表，列表中的断言按配置顺序全部执行，全部通过才判定通过。消息包含角色和 `content` 或 `content_file` 之一，支持 `system`、`user`、`assistant`，文本保留原有空白和换行。
 - `description`、`tags` 和 `samples` 可省略。`weight` 为正整数，默认 `1`。`samples` 为正整数，覆盖 `defaults.samples`。`expect` 默认为 `pass`，可设为 `fail` 来验证断言失败的情形。单次采样的断言结果与 `expect` 一致时该样本通过。
 
 ### 提示词源文件引用
@@ -122,17 +122,40 @@ thresholds:
 
 ## 断言
 
+### 单用例多断言
+
+`cases[].assert` 兼容原有单个断言对象，也接受非空断言列表。列表中的断言按配置顺序执行，全部通过时该样本通过；某条断言失败或出错不会阻止后续断言继续执行。断言列表只支持 `expect: pass`，同一用例最多配置一个 `llm_judge`。
+
+```yaml
+cases:
+  - id: invoice-resend
+    input:
+      messages:
+        - role: user
+          content: 客户反馈电子发票未收到。
+    assert:
+      - type: json_schema
+        json_schema:
+          type: object
+          required: [summary]
+      - type: not_regex
+        value: "@"
+```
+
+每个断言结果保留从 `1` 开始的编号、类型、`pass` / `fail` / `error` 状态、失败原因和评审得分。多条断言失败时，用例说明按配置顺序汇总为 `断言 N（类型）：原因`。部分断言出现配置或评审错误时，配置错误优先返回退出码 `2`，其他执行错误优先返回 `3`，其他已执行断言的结果仍保留。单个断言对象继续支持原有 `expect: fail`；列表即使只有一个元素也只支持 `expect: pass`。
+
 | `assert.type` | 参数 |
 | --- | --- |
 | `exact` | `value` 为字符串，回复全文与其完全一致时通过 |
 | `contains` | `value` 为字符串，回复包含该字面子串时通过 |
 | `not_contains` | `value` 为字符串，在回复中找不到该字面子串时通过 |
 | `regex` | `value` 为可编译的 Python 正则表达式，`re.search` 在回复中找到匹配时通过 |
+| `not_regex` | `value` 为可编译的 Python 正则表达式，`re.search` 在回复中找不到匹配时通过 |
 | `json_schema` | `json_schema` 取对象或布尔值。默认草案为 2020-12，也可用 `$schema` 声明 `jsonschema` 支持的草案 |
 | `llm_judge` | `endpoint` 引用已声明的端点名，`rubric` 为评审标准，`min_score` 为 `[0, 1]` 范围内的数值 |
 | `tool_sequence` | `value` 为按调用顺序排列的 `{name, arguments}` 列表，要求 `input.agent` 已声明 mock 工具 |
 
-文本断言使用回复原文。默认区分大小写，空格、换行与 Unicode 字符的具体写法均参与匹配。`value` 为空字符串时，`exact` 仅匹配空回复，`contains` 总是通过，`not_contains` 总是失败，`regex` 匹配零宽位置。
+文本断言使用回复原文。默认区分大小写，空格、换行与 Unicode 字符的具体写法均参与匹配。`value` 为空字符串时，`exact` 仅匹配空回复，`contains` 总是通过，`not_contains` 总是失败，`regex` 匹配零宽位置。`not_regex` 与 `regex` 均使用 Python `re.search`，不要求整段回复匹配；`not_regex` 命中任意位置即失败，空表达式命中任意回复，因此总是失败。
 
 Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 `promptbarrier.assertions.evaluate_text(assertion, output)`。`result.passed` 表示规则是否满足，失败时 `result.reason` 提供原因。`expect` 声明用例预期的断言结果。[断言测试](../tests/test_assertions.py)
 
@@ -168,10 +191,10 @@ promptbarrier run --config gate.yaml --endpoint local-demo --tag critical --conc
 
 | 格式 | 内容 |
 | --- | --- |
-| `text` | Rich 终端状态、逐用例诊断、样本与 `flaky` 信息、端点汇总和门禁退出码 |
-| `markdown` | 端点基线差值、逐用例结果（含通过样本数）和门禁诊断表格 |
-| `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异。多样本结果增加 `sample_count`、`passed_samples`、`sample_pass_rate` 和逐样本 `samples` |
-| `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断，多样本用例带样本计数属性和诊断，`properties` 记录逐用例统计、样本汇总和门禁退出码，`system-out` 提供汇总与告警 |
+| `text` | Rich 终端状态、逐用例诊断、多断言逐条明细、样本与 `flaky` 信息、端点汇总和门禁退出码 |
+| `markdown` | 端点基线差值、逐用例结果（含通过样本数）；存在多断言时增加“逐断言结果”表格，列出样本、序号、类型、状态、得分和说明；另含门禁诊断表格 |
+| `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异。单样本结果的 `assertions` 与多样本结果的 `samples[].assertions` 按顺序保存 `number`、`type`、`status`、`score`、`reason` 和 `error_kind`。多样本结果另含 `sample_count`、`passed_samples`、`sample_pass_rate` 和逐样本 `samples` |
+| `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断；多断言用例在 `system-out` 中列出逐断言结果，运行时 `properties` 增加 `promptbarrier.assertions.total`、`promptbarrier.assertions.passed`、`promptbarrier.assertions.failed` 和 `promptbarrier.assertions.error` 计数；多样本用例另带样本计数属性和诊断，`properties` 记录逐用例统计、样本汇总和门禁退出码，`system-out` 提供汇总与告警 |
 
 报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
 

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## v0.6.0 · 2026-12-20
+
+- `cases[].assert` 兼容单个断言对象并支持非空断言列表。同一样本按配置顺序执行全部断言，全部通过才判定通过；新增 `not_regex` 文本断言，正则命中时失败。列表只支持 `expect: pass`，同一用例最多配置一个 `llm_judge`。[配置与断言](https://github.com/emmy470/promptbarrier/blob/v0.6.0/docs/gate-config.md#单用例多断言)
+- 新增逐断言结果，保留从 `1` 开始的编号、类型、`pass` / `fail` / `error` 状态、失败原因与评审得分。终端、Markdown、JSON、JUnit 与 GitHub Action 报告均展示多断言明细；部分断言配置或评审错误优先返回退出码 `2` / `3`，同时保留其他已执行断言的结果。
+- 单断言旧配置、JSON 兼容字段、v1 基线与 `cases_digest` 保持兼容。CI 的 wheel 冒烟与四平台独立程序冒烟同步覆盖多断言报告。
+
 ## v0.5.0 · 2026-12-17
 
 - 新增可选重复采样。`defaults.samples` 默认为 `1`，`cases[].samples` 可按用例覆盖。每条端点与用例组合独立采样并共用并发上限，超时与重试按单次业务采样计算。
