@@ -215,7 +215,7 @@ jobs:
 
       - name: Run the published PromptBarrier Action
         id: prompt_gate
-        uses: emmy470/promptbarrier@v0.5.0
+        uses: emmy470/promptbarrier@v0.6.0
         env:
           NO_PROXY: 127.0.0.1
         with:
@@ -256,7 +256,7 @@ jobs:
       - name: Prove the published PromptBarrier Action blocks a regression
         id: prompt_gate_block
         continue-on-error: true
-        uses: emmy470/promptbarrier@v0.5.0
+        uses: emmy470/promptbarrier@v0.6.0
         env:
           NO_PROXY: 127.0.0.1
         with:
