@@ -31,7 +31,8 @@ def test_gui_help_and_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
     runner = CliRunner()
     help_result = runner.invoke(app, ["gui", "--help"])
     assert help_result.exit_code == 0
-    assert "--config" in help_result.output
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", help_result.output)
+    assert "--config" in help_text
 
     calls: list[list[str]] = []
 
