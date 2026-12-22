@@ -98,6 +98,20 @@ def run(
         raise typer.Exit(gate.exit_code)
 
 
+@app.command()
+def gui(
+    config: Annotated[Path, typer.Option("--config", help="YAML 用例配置文件。")] = Path(
+        "gate.yaml"
+    ),
+) -> None:
+    """打开桌面图形界面，运行评测并查看断言与基线差异。"""
+    from promptbarrier.desktop import main as desktop_main
+
+    exit_code = desktop_main(["--config", str(config)])
+    if exit_code:
+        raise typer.Exit(exit_code)
+
+
 @baseline_app.command("update")
 def update_baseline(
     config: Annotated[Path, typer.Option("--config", help="YAML 用例配置文件。")] = Path(

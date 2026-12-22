@@ -77,6 +77,18 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 
 `--tag` 选中部分用例时，通过率、样本通过率、P95 延迟、单用例费用和关键用例规则按本次选择检查。仍按用例 ID 对比各入选用例，端点的汇总差值和总费用涨幅留到全量运行时检查。[运行参数](gate-config.md#运行)
 
+## 桌面图形界面怎么使用
+
+安装 CLI 后运行 `promptbarrier gui --config gate.yaml`，或从 Release 下载对应平台的 GUI 归档。界面可选择配置文件、按端点和标签筛选并后台运行评测，查看门禁状态、加权通过率、P95 延迟、费用、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、JSON 或 JUnit。[桌面程序下载与运行](binaries.md#桌面图形界面)
+
+## 图形界面会显示原始模型回复吗
+
+不会。界面只展示状态、通过率、延迟、费用、断言类型与失败原因、评审得分、回复指纹是否变化和基线对比等评测信息，不展示原始模型回复；导出的 Markdown、JSON 和 JUnit 报告同样不包含原始回复。密钥检查只显示端点所需环境变量是否已设置，不读取或展示密钥值。
+
+## 图形界面启动失败怎么排查
+
+先用 `--check-runtime` 检查 Tk 图形环境，再用 `--self-test` 执行本机回环端点自检。启动失败时会写入诊断日志：Windows 为 `%LOCALAPPDATA%\promptbarrier\startup-error.log`，Linux 与 macOS 为 `$XDG_STATE_HOME/promptbarrier/startup-error.log`（未设置时使用 `~/.local/state/promptbarrier/startup-error.log`）。在 Linux 上通过 PyPI 使用图形界面时，系统 Python 需安装 Tk 支持（例如 Debian/Ubuntu 的 `python3-tk`）；GitHub Release 的 GUI 归档已包含 Tk 运行时。[桌面程序说明](binaries.md#桌面图形界面)
+
 ## CI 失败怎么排查
 
 查看 Actions 的 Job Summary，按门禁退出码定位问题。[Action 报告和检查结果](github-action.md#报告和检查结果)

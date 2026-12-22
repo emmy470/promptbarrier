@@ -11,6 +11,8 @@
 
 **用 YAML 定义提示词和智能体的回归用例，在 GitHub PR 中检查输出质量、费用和延迟。**
 
+除 CLI 和 GitHub Action 外，还提供 Windows、Linux、macOS 桌面图形界面，可本地运行评测、查看逐断言明细与基线对比并导出报告。
+
 [![CI](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
@@ -30,15 +32,29 @@ pipx install promptbarrier
 promptbarrier --version
 ```
 
+安装后可启动桌面图形界面：
+
+```shell
+promptbarrier gui --config gate.yaml
+```
+
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.6.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.7.0"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立程序。[下载 v0.6.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.6.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序与桌面图形界面。[下载 v0.7.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.7.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.6.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.7.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+
+## 桌面图形界面
+
+在已安装 CLI 的环境中运行 `promptbarrier gui --config gate.yaml`，或从 GitHub Release 下载对应平台的 GUI 归档。Windows 解压后双击 `promptbarrier-gui.exe`，macOS 打开 `promptbarrier.app`，Linux 运行 `./promptbarrier-gui`。
+
+桌面界面支持选择配置文件、按端点和标签筛选、后台运行评测，并展示门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、JSON 或 JUnit。
+
+界面和导出报告均不显示原始模型回复。密钥检查只提示端点所需环境变量是否已设置，不读取或展示密钥值。启动失败时的诊断日志位置：Windows 为 `%LOCALAPPDATA%\promptbarrier\startup-error.log`，Linux 与 macOS 为 `$XDG_STATE_HOME/promptbarrier/startup-error.log`（未设置时为 `~/.local/state/promptbarrier/startup-error.log`）。[桌面程序下载、校验与运行说明](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md#桌面图形界面)
 
 ## 快速开始
 
@@ -91,11 +107,12 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 | `promptbarrier init --prompt-dir prompts --output gate.yaml` | 扫描已有提示词文件，列出变量并生成快照用例骨架 |
 | `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | 生成直接引用提示词源文件的用例骨架 |
 | `promptbarrier run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency` 和 `--format` |
+| `promptbarrier gui --config gate.yaml` | 打开桌面图形界面，运行评测、查看逐断言与基线对比并导出报告 |
 | `promptbarrier baseline update --config gate.yaml --reason "说明"` | 全量评测并记录基线和更新原因 |
 | `promptbarrier compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
 | `promptbarrier --help` | 查看命令与参数 |
 
-报告支持终端文本、Markdown、JSON 和 JUnit；多断言用例会在五种输出中列出逐断言结果。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
+报告支持终端文本、Markdown、JSON 和 JUnit；多断言用例会在这些输出和桌面界面中列出逐断言结果。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
 
 ## 配置示例
 
@@ -204,7 +221,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.6.0
+      - uses: emmy470/promptbarrier@v0.7.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -254,6 +271,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] 直接引用提示词源文件，并在源文件变化时更新用例指纹
 - [x] 可选重复采样、`flaky` 诊断与样本通过率门禁
 - [x] 单用例多断言、`not_regex` 与逐断言报告
+- [x] 桌面图形界面与 Windows、Linux、macOS 独立 GUI 发行包
 
 ## 许可、贡献与中文文档
 

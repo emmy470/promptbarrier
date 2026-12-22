@@ -19,7 +19,7 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -43,15 +43,27 @@ jobs:
           version: "0.12.5"
           python-version: "3.11"
 
-      - name: Build and test executable
+      - name: Install Linux GUI build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth fonts-noto-cjk
+
+      - name: Build and test CLI executable
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
         run: uv run --locked --no-dev --group release python scripts/build_executable.py --target "$TARGET"
 
+      - name: Build and test GUI executable
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: uv run --locked --no-dev --group release python scripts/build_gui.py --target "$TARGET"
+
       - uses: actions/upload-artifact@v7
         with:
-          name: executable-${{ matrix.target }}
+          name: executables-${{ matrix.target }}
           path: dist/promptbarrier-*
           if-no-files-found: error
 
@@ -69,7 +81,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: executable-*
+          pattern: executables-*
           path: dist
           merge-multiple: true
 
@@ -87,9 +99,13 @@ jobs:
           cd dist
           assets=(
             "promptbarrier-${version}-windows-x64.zip"
+            "promptbarrier-${version}-windows-x64-gui.zip"
             "promptbarrier-${version}-linux-x64.tar.gz"
+            "promptbarrier-${version}-linux-x64-gui.tar.gz"
             "promptbarrier-${version}-macos-arm64.tar.gz"
+            "promptbarrier-${version}-macos-arm64-gui.tar.gz"
             "promptbarrier-${version}-macos-x64.tar.gz"
+            "promptbarrier-${version}-macos-x64-gui.tar.gz"
           )
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt

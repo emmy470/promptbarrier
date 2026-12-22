@@ -171,6 +171,16 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 
 `tool_sequence` 逐项核对工具名与完整 JSON 参数。对象键顺序无关，数组顺序、值类型和完整键集合参与比较。无参数填写 `arguments: {}`，预期没有工具调用时填写 `value: []`。失败报告指出首个分歧的调用位置、工具名及原因。报告中的参数变化以诊断文字表示。[正反例配置](../examples/agent-tools/gate.yaml)
 
+## 桌面图形界面
+
+运行 `promptbarrier gui --config gate.yaml` 可打开桌面评测工作台，也可从 Release 下载独立 GUI 程序。桌面界面读取与 CLI 相同的 `gate.yaml` 和 v1 基线，支持选择配置文件、按端点和标签筛选、后台运行评测、查看门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断。
+
+- 端点与标签筛选只影响当前评测范围，规则与 CLI 的 `--endpoint`、`--tag` 一致。
+- 更新基线时会要求填写非空原因，并全量评测所有端点和用例。存在配置错误或执行错误时保留原基线并拒绝写入。
+- 最近一次评测可导出为 Markdown、JSON 或 JUnit，报告使用与 CLI 相同的结果和门禁判定。
+- 界面和导出报告均不显示原始模型回复。密钥检查只提示端点声明的环境变量是否已设置，不读取或展示密钥值。
+- 独立桌面入口支持 `--check-runtime` 和 `--self-test`；启动失败时写入诊断日志，路径见[桌面程序说明](binaries.md#桌面图形界面)。
+
 ## 运行
 
 ```shell
@@ -197,6 +207,8 @@ promptbarrier run --config gate.yaml --endpoint local-demo --tag critical --conc
 | `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断；多断言用例在 `system-out` 中列出逐断言结果，运行时 `properties` 增加 `promptbarrier.assertions.total`、`promptbarrier.assertions.passed`、`promptbarrier.assertions.failed` 和 `promptbarrier.assertions.error` 计数；多样本用例另带样本计数属性和诊断，`properties` 记录逐用例统计、样本汇总和门禁退出码，`system-out` 提供汇总与告警 |
 
 报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
+
+桌面图形界面复用同一批评测结果和门禁判定，可查看逐断言明细与基线对比，并导出 Markdown、JSON 或 JUnit。
 
 ```python
 from promptbarrier.report import OutputFormat, render_results
