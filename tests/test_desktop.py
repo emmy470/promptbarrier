@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,6 +38,31 @@ def test_direct_launch_and_runtime_mode(
 
         monkeypatch.setattr(desktop.sys, "stdout", None)
         assert desktop.main(["--check-runtime"]) == 0
+
+
+def test_output_falls_back_on_non_utf8_streams(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(desktop, "installed_version", lambda _name: "9.9.9")
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict")
+    stderr = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict")
+    fake_gui = SimpleNamespace(
+        run_gui=mock.Mock(return_value=0),
+        gui_runtime_check=mock.Mock(return_value="8.6.12"),
+    )
+    with mock.patch.dict(sys.modules, {"promptbarrier.gui": fake_gui}):
+        monkeypatch.setattr(desktop.sys, "stdout", stdout)
+        monkeypatch.setattr(desktop.sys, "stderr", stderr)
+        assert desktop.main(["--version"]) == 0
+        assert desktop.main(["--check-runtime"]) == 0
+        assert desktop._show_startup_error(RuntimeError("synthetic"), check_runtime=True) == 2
+
+    stdout.flush()
+    stderr.flush()
+    assert b"Tkinter 8.6.12" in stdout.buffer.getvalue()
+    assert b"PromptBarrier" in stderr.buffer.getvalue()
 
 
 def test_self_test_mode_dispatches_without_opening_gui(

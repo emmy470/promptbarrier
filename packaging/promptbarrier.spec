@@ -34,10 +34,29 @@ hiddenimports = [
     "promptbarrier.desktop_selftest",
 ]
 
+
+def _tcl_tk_binaries() -> list[tuple[str, str]]:
+    if not sys.platform.startswith("linux"):
+        return []
+    library_dirs = [Path(sys.base_prefix) / "lib", Path(sys.prefix) / "lib"]
+    found: dict[str, str] = {}
+    for directory in library_dirs:
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.iterdir()):
+            name = path.name
+            if ".so" not in name or not name.startswith(("libtcl", "libtk")):
+                continue
+            if not path.is_file() or not path.resolve().is_file():
+                continue
+            found.setdefault(name, str(path))
+    return [(source, ".") for _, source in sorted(found.items())]
+
+
 a = Analysis(
     [str(spec_dir / entry_name)],
     pathex=[str(project_root / "src")],
-    binaries=[],
+    binaries=_tcl_tk_binaries(),
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -54,6 +73,7 @@ if macos_app:
         pyz,
         a.scripts,
         [],
+        [("X utf8", None, "OPTION")],
         exclude_binaries=True,
         name=app_name,
         icon=str(bundle_icon),
@@ -91,7 +111,7 @@ else:
         a.scripts,
         a.binaries,
         a.datas,
-        [],
+        [("X utf8", None, "OPTION")],
         name=app_name,
         icon=str(spec_dir / "promptbarrier.ico") if sys.platform == "win32" else None,
         debug=False,
