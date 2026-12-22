@@ -23,6 +23,11 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --extra dev
 
+      - name: Install Linux GUI test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth fonts-noto-cjk
+
       - name: Lint
         run: uv run --no-sync ruff check .
 
@@ -33,7 +38,7 @@ jobs:
         run: uv run --no-sync mypy
 
       - name: Tests
-        run: uv run --no-sync pytest --cov=promptbarrier
+        run: xvfb-run -a uv run --no-sync pytest --cov=promptbarrier
 
       - name: Build and install wheel
         run: |
@@ -49,11 +54,23 @@ jobs:
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" baseline update --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" compare --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" gui --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier --help
 
       - name: Configuration smoke test
         run: |
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -c "from promptbarrier.config import load_config; load_config('examples/gate.yaml')"
+
+      - name: Desktop GUI wheel smoke test
+        run: |
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" - <<'PY'
+          from importlib.resources import files
+
+          asset = files("promptbarrier") / "assets" / "promptbarrier.png"
+          assert asset.is_file()
+          PY
+          xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --check-runtime
+          xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --self-test
 
       - name: Sampling wheel smoke test
         run: |

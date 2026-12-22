@@ -11,6 +11,8 @@
 
 **Define regression cases for prompts and agents in YAML, then check output quality, cost, and latency in GitHub pull requests.**
 
+In addition to the CLI and GitHub Action, native desktop applications for Windows, Linux, and macOS let you run evaluations locally, inspect per-assertion details and baseline comparisons, and export reports.
+
 [![CI](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
@@ -32,15 +34,29 @@ pipx install promptbarrier
 promptbarrier --version
 ```
 
+After installation, start the desktop application with:
+
+```shell
+promptbarrier gui --config gate.yaml
+```
+
 You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.6.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.7.0"
 ```
 
-GitHub Releases provide standalone executables for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.6.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.6.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.7.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.7.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.6.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.7.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+
+## Desktop GUI
+
+Run `promptbarrier gui --config gate.yaml` in an environment with the CLI installed, or download the GUI archive for your platform from GitHub Releases. On Windows, extract the archive and double-click `promptbarrier-gui.exe`. On macOS, open `promptbarrier.app`. On Linux, run `./promptbarrier-gui`.
+
+The desktop application lets you choose a configuration file, filter by endpoint and tag, and run evaluations in the background. It shows the gate result, weighted pass rate, P95 latency, estimated cost, status distribution, case results, per-assertion details, baseline comparison, and gate diagnostics. Updating a baseline requires a non-empty reason and leaves the existing baseline untouched when configuration or execution errors occur. You can export the latest run as Markdown, JSON, or JUnit.
+
+The UI and exported reports never display raw model replies. The API key check only reports whether the environment variable required by each endpoint is set and never reads or shows its value. Startup failures are logged to `%LOCALAPPDATA%\promptbarrier\startup-error.log` on Windows and `$XDG_STATE_HOME/promptbarrier/startup-error.log` on Linux and macOS (falling back to `~/.local/state/promptbarrier/startup-error.log`).[Desktop downloads, checksums, and usage](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md#desktop-gui)
 
 ## Quick start
 
@@ -93,11 +109,12 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 | `promptbarrier init --prompt-dir prompts --output gate.yaml` | Scan existing prompt files, list variables, and generate snapshot-based case skeletons |
 | `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | Generate case skeletons that reference prompt source files directly |
 | `promptbarrier run --config gate.yaml` | Run assertions and thresholds. Supports `--endpoint`, `--tag`, `--concurrency`, and `--format` |
+| `promptbarrier gui --config gate.yaml` | Open the desktop workbench to run evaluations, inspect assertions and baseline diffs, and export reports |
 | `promptbarrier baseline update --config gate.yaml --reason "description"` | Evaluate all cases and record a new baseline with an update reason |
 | `promptbarrier compare --base before.json --head after.json` | Produce an offline endpoint and case diff for two baselines |
 | `promptbarrier --help` | Show commands and options |
 
-Reports support terminal text, Markdown, JSON, and JUnit. Cases with multiple assertions include per-assertion results in all five outputs.[Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
+Reports support terminal text, Markdown, JSON, and JUnit. Cases with multiple assertions include per-assertion results in these outputs and in the desktop application.[Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
 
 ## Configuration example
 
@@ -206,7 +223,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.6.0
+      - uses: emmy470/promptbarrier@v0.7.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -256,6 +273,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 - [x] Direct prompt-file references with case fingerprints that change when source files change
 - [x] Optional repeated sampling, `flaky` diagnostics, and sample-pass-rate gates
 - [x] Multiple assertions per case, `not_regex`, and per-assertion reports
+- [x] Desktop GUI and standalone GUI packages for Windows, Linux, and macOS
 
 ## License, contributions, and documentation
 

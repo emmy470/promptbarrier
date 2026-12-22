@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.7.0 · 2026-12-22
+
+- 新增 Tkinter 桌面图形界面：`promptbarrier gui --config gate.yaml`。支持选择配置、按端点和标签筛选、异步运行评测，并展示门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断。界面不显示原始模型回复，密钥检查只提示环境变量是否已设置。
+- 桌面端可填写必填原因后全量更新基线；存在配置或执行错误时保留原基线并拒绝写入。支持将最近一次评测导出为 Markdown、JSON 或 JUnit 报告。
+- 新增独立桌面入口，支持 `--version`、`--config`、`--check-runtime` 和 `--self-test`。启动失败时写入诊断日志：Windows 为 `%LOCALAPPDATA%\promptbarrier\startup-error.log`，Linux 与 macOS 为 `$XDG_STATE_HOME/promptbarrier/startup-error.log`（未设置时使用 `~/.local/state`）。
+- 新增 PyInstaller GUI 打包配置与 `scripts/build_gui.py`，在四个原生 runner 上构建并验证 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的图形界面归档。构建后自动执行版本检查、Tk 运行时检查和基于本机回环端点的桌面流程自检。
+- GitHub Release 同时发布四份 CLI 归档、四份 GUI 归档及 `SHA256SUMS.txt`。PyPI wheel 同步提供 `promptbarrier gui` 命令，CI 在 `xvfb` 下运行真实 Tk 控件测试与 wheel 桌面自检。[下载与使用](https://github.com/emmy470/promptbarrier/blob/v0.7.0/docs/binaries.md)
+
 ## v0.6.0 · 2026-12-20
 
 - `cases[].assert` 兼容单个断言对象并支持非空断言列表。同一样本按配置顺序执行全部断言，全部通过才判定通过；新增 `not_regex` 文本断言，正则命中时失败。列表只支持 `expect: pass`，同一用例最多配置一个 `llm_judge`。[配置与断言](https://github.com/emmy470/promptbarrier/blob/v0.6.0/docs/gate-config.md#单用例多断言)

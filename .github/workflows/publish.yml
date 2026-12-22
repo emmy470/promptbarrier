@@ -31,6 +31,11 @@ jobs:
           version: "0.12.5"
           python-version: "3.11"
 
+      - name: Install Linux GUI test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth fonts-noto-cjk
+
       - name: Build and verify distributions
         env:
           RELEASE_TAG: ${{ inputs.tag }}
@@ -44,6 +49,9 @@ jobs:
           test "$("$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --version)" = "promptbarrier $version"
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" init --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" gui --help
+          xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --check-runtime
+          xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --self-test
 
       - uses: actions/upload-artifact@v7
         with:

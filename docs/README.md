@@ -3,6 +3,7 @@
 | 我想做什么 | 从哪里开始 |
 | --- | --- |
 | 安装 CLI 或下载独立程序 | [安装](../README.md#安装) · [独立程序及 SHA-256 校验](binaries.md) |
+| 使用桌面图形界面运行评测、查看逐断言与导出报告 | [桌面图形界面](../README.md#桌面图形界面) · [桌面程序与启动说明](binaries.md#桌面图形界面) |
 | 从已有提示词接入 CI | [初始化与首次 CI 示例](../examples/init-from-prompts/README.md) |
 | 让门禁直接读取提示词源文件 | [文件引用配置](gate-config.md#提示词源文件引用) · [合成示例](../examples/file-references/README.md) |
 | 处理模型输出波动，区分 `flaky` 与失败 | [重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁) · [常见问题](faq.md#采样与-flaky-怎么判定) |
