@@ -99,7 +99,14 @@ def verify_gui(
     runtime_env = {
         key: value
         for key, value in env.items()
-        if key not in {"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"}
+        if key
+        not in {
+            "PYTHONPATH",
+            "PYTHONHOME",
+            "VIRTUAL_ENV",
+            "LD_LIBRARY_PATH",
+            "DYLD_LIBRARY_PATH",
+        }
     }
     runtime_env["NO_PROXY"] = "127.0.0.1,localhost"
 

@@ -11,6 +11,21 @@ import traceback
 from collections.abc import Sequence
 from importlib.metadata import version as installed_version
 from pathlib import Path
+from typing import TextIO
+
+
+def _write_line(stream: TextIO | None, text: str) -> None:
+    if stream is None:
+        return
+    try:
+        print(text, file=stream)
+    except UnicodeEncodeError:
+        encoding = getattr(stream, "encoding", None) or "utf-8"
+        safe_text = text.encode(encoding, errors="replace").decode(encoding, errors="replace")
+        with contextlib.suppress(OSError, UnicodeEncodeError):
+            print(safe_text, file=stream)
+    except OSError:
+        pass
 
 
 def _startup_log_path() -> Path:
@@ -42,8 +57,7 @@ def _show_startup_error(error: Exception, *, check_runtime: bool) -> int:
     message = f"无法启动 PromptBarrier 图形界面：\n{error}"
     if (log := _write_startup_log(error)) is not None:
         message += f"\n\n诊断日志：{log}"
-    if sys.stderr is not None:
-        print(message, file=sys.stderr)
+    _write_line(sys.stderr, message)
     if sys.platform == "win32" and not check_runtime:
         _show_message_box(message)
     return 2
@@ -62,23 +76,20 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.version:
-            if sys.stdout is not None:
-                print(f"promptbarrier {installed_version('promptbarrier')}")
+            _write_line(sys.stdout, f"promptbarrier {installed_version('promptbarrier')}")
             return 0
         if args.self_test:
             from promptbarrier.desktop_selftest import run_gui_self_test
 
             run_gui_self_test()
-            if sys.stdout is not None:
-                print("桌面流程自检通过")
+            _write_line(sys.stdout, "桌面流程自检通过")
             return 0
 
         from promptbarrier.gui import gui_runtime_check, run_gui
 
         if args.check_runtime:
             runtime_version = gui_runtime_check()
-            if sys.stdout is not None:
-                print(f"Tkinter {runtime_version} 可用")
+            _write_line(sys.stdout, f"Tkinter {runtime_version} 可用")
             return 0
         return run_gui(args.config)
     except Exception as exc:
