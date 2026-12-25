@@ -20,6 +20,7 @@ from typing import Literal, TypeVar
 
 from promptbarrier.baseline.diff import GateResult
 from promptbarrier.config import ConfigError, load_config
+from promptbarrier.demo import DemoRun, run_demo
 from promptbarrier.gui_dashboard import (
     GATE_STATUS_LABELS,
     NOT_RUN_COLOR,
@@ -45,10 +46,13 @@ from promptbarrier.gui_model import (
     build_gate_issues,
     format_api_key_summary,
 )
+from promptbarrier.gui_project import NewProjectDialog
 from promptbarrier.models import GateConfig
+from promptbarrier.project import CreatedProject
 from promptbarrier.report import OutputFormat
 from promptbarrier.report.common import single_line
 from promptbarrier.runner.evaluation import CaseResult
+from promptbarrier.validation import ValidationReport, validate_config
 
 BACKGROUND = "#edf2f8"
 SURFACE = "#ffffff"
@@ -140,12 +144,15 @@ class PromptBarrierApp:
         self.dashboard_notes: dict[str, ttk.Label] = {}
         self._busy = False
         self._closed = False
+        self._demo_mode = False
+        self.demo_run: DemoRun | None = None
         self._poll_id: str | None = None
         self._metadata_after_id: str | None = None
         self._setting_config = False
         self._scale = max(1.0, self.root.winfo_fpixels("1i") / 96)
         self._icon_image = _set_window_icon(root)
         self._header_icon: tk.PhotoImage | None = None
+        self.project_dialog: NewProjectDialog | None = None
 
         self.config_var = tk.StringVar(root, value=str(config_path))
         self.endpoint_var = tk.StringVar(root, value=ALL_ENDPOINTS)
@@ -220,6 +227,7 @@ class PromptBarrierApp:
         self.root.bind("<F5>", lambda _event: self.run_evaluation())
         self.root.bind("<Control-Return>", lambda _event: self.run_evaluation())
         self.root.bind("<Control-o>", lambda _event: self._choose_config())
+        self.root.bind("<Control-n>", lambda _event: self._new_project())
         self.root.bind("<Control-e>", lambda _event: self._export_report())
 
     def _configure_styles(self) -> None:
@@ -338,26 +346,36 @@ class PromptBarrierApp:
         self.config_entry = ttk.Entry(panel, textvariable=self.config_var)
         self.config_entry.grid(row=0, column=1, sticky="ew")
         self.choose_button = ttk.Button(panel, text="选择 gate.yaml…", command=self._choose_config)
+        self.choose_button.grid(row=0, column=2, padx=(self._px(7), 0), sticky="ew")
+
+        actions = ttk.Frame(panel, style="Panel.TFrame")
+        actions.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(self._px(6), 0))
+        self.new_project_button = ttk.Button(
+            actions, text="新建评测项目…", command=self._new_project
+        )
+        self.validate_button = ttk.Button(actions, text="检查配置", command=self._validate_config)
         self.run_button = ttk.Button(
-            panel, text="运行评测  F5", command=self.run_evaluation, style="Accent.TButton"
+            actions, text="运行评测  F5", command=self.run_evaluation, style="Accent.TButton"
         )
+        self.demo_button = ttk.Button(actions, text="运行示例", command=self._run_demo)
         self.update_baseline_button = ttk.Button(
-            panel, text="更新基线…", command=self._update_baseline
+            actions, text="更新基线…", command=self._update_baseline
         )
-        self.export_button = ttk.Button(panel, text="导出报告", command=self._export_report)
+        self.export_button = ttk.Button(actions, text="导出报告", command=self._export_report)
         for column, button in enumerate(
             (
-                self.choose_button,
+                self.new_project_button,
+                self.validate_button,
                 self.run_button,
+                self.demo_button,
                 self.update_baseline_button,
                 self.export_button,
-            ),
-            start=2,
+            )
         ):
-            button.grid(row=0, column=column, padx=(self._px(7), 0), sticky="ew")
+            button.grid(row=0, column=column, padx=(0, self._px(7)), sticky="ew")
 
         filters = ttk.Frame(panel, style="Panel.TFrame")
-        filters.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(self._px(6), 0))
+        filters.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(self._px(6), 0))
         ttk.Label(filters, text="端点筛选", style="Muted.Panel.TLabel").pack(
             side=tk.LEFT, padx=(0, self._px(5))
         )
@@ -393,18 +411,21 @@ class PromptBarrierApp:
         self.export_format_combo.pack(side=tk.LEFT)
 
         ttk.Label(panel, text="密钥检查", style="Muted.Panel.TLabel").grid(
-            row=2, column=0, sticky="w", pady=(self._px(5), 0)
+            row=3, column=0, sticky="w", pady=(self._px(5), 0)
         )
         self.api_key_label = ttk.Label(
             panel,
             textvariable=self.api_key_var,
             style="Muted.Panel.TLabel",
         )
-        self.api_key_label.grid(row=2, column=1, columnspan=5, sticky="w", pady=(self._px(5), 0))
+        self.api_key_label.grid(row=3, column=1, columnspan=2, sticky="w", pady=(self._px(5), 0))
         self._controls: tuple[ttk.Widget, ...] = (
             self.config_entry,
             self.choose_button,
+            self.new_project_button,
+            self.validate_button,
             self.run_button,
+            self.demo_button,
             self.update_baseline_button,
             self.export_button,
             self.endpoint_combo,
@@ -680,6 +701,7 @@ class PromptBarrierApp:
     def _on_config_changed(self, *_args: str) -> None:
         if self._setting_config:
             return
+        self._exit_demo_mode()
         if self._metadata_after_id is not None:
             with contextlib.suppress(tk.TclError):
                 self.root.after_cancel(self._metadata_after_id)
@@ -762,6 +784,7 @@ class PromptBarrierApp:
         )
         if not selected:
             return
+        self._exit_demo_mode()
         if self._metadata_after_id is not None:
             with contextlib.suppress(tk.TclError):
                 self.root.after_cancel(self._metadata_after_id)
@@ -775,6 +798,60 @@ class PromptBarrierApp:
         self.endpoint_var.set(ALL_ENDPOINTS)
         self.tag_var.set(ALL_TAGS)
         self._refresh_config_metadata(show_error=True)
+
+    def _new_project(self) -> None:
+        if self._busy:
+            return
+        if self.project_dialog is not None:
+            try:
+                exists = bool(self.project_dialog.winfo_exists())
+            except tk.TclError:
+                exists = False
+            if exists:
+                self.project_dialog.lift()
+                self.project_dialog.focus_set()
+                return
+            self.project_dialog = None
+        self.project_dialog = NewProjectDialog(
+            self.root,
+            base_dir=self._launch_directory,
+            on_created=self._on_project_created,
+        )
+
+    def _on_project_created(self, created: CreatedProject) -> None:
+        self.project_dialog = None
+        self._exit_demo_mode()
+        if self._metadata_after_id is not None:
+            with contextlib.suppress(tk.TclError):
+                self.root.after_cancel(self._metadata_after_id)
+            self._metadata_after_id = None
+        self._setting_config = True
+        try:
+            self.config_var.set(str(created.config_path))
+        finally:
+            self._setting_config = False
+        self._clear_results()
+        self.endpoint_var.set(ALL_ENDPOINTS)
+        self.tag_var.set(ALL_TAGS)
+        self.controller = GuiController(self._input_path(created.config_path))
+        self._refresh_config_metadata(show_error=True)
+        if self.settings is not None:
+            self.status_var.set(f"已创建项目并载入：{created.config_path}")
+
+        lines = [
+            "已创建配置",
+            str(created.config_path),
+            "",
+            f"用例：{created.case_id}",
+        ]
+        if created.variables:
+            lines.append("变量：" + "、".join(created.variables))
+        if created.api_key_env is None:
+            lines.append("密钥环境变量：未设置（端点无需鉴权）")
+        else:
+            lines.append(f"密钥环境变量：{created.api_key_env}（仅保存变量名，不含密钥值）")
+        lines.extend(("", "配置已自动载入，可以运行评测并更新基线。"))
+        messagebox.showinfo("项目已创建", "\n".join(lines), parent=self.root)
 
     def _clear_results(self) -> None:
         self.results = ()
@@ -818,6 +895,9 @@ class PromptBarrierApp:
         if not path_text:
             messagebox.showwarning("缺少配置", "请选择 gate.yaml 配置文件。", parent=self.root)
             return
+        if self._demo_mode:
+            self._exit_demo_mode()
+            self._clear_results()
         controller = GuiController(self._input_path(path_text))
         endpoint_name = self._selected_endpoint()
         tag = self._selected_tag()
@@ -835,6 +915,135 @@ class PromptBarrierApp:
         data = self.dashboard_data
         gate_label = data.gate_label if data is not None else "未知"
         self.status_var.set(f"评测完成：门禁{gate_label}，共 {len(run.results)} 条用例结果。")
+
+    def _run_demo(self) -> None:
+        if self._busy:
+            return
+        self._start_work(
+            run_demo,
+            self._on_demo_finished,
+            "正在运行内置客服摘要示例…",
+            "示例运行失败",
+        )
+
+    def _on_demo_finished(self, demo_run: DemoRun) -> None:
+        scenario = demo_run.blocking_scenario
+        self.demo_run = demo_run
+        self._demo_mode = True
+        controller = GuiController(self._input_path(self.config_var.get().strip() or "gate.yaml"))
+        controller.settings = scenario.settings
+        controller.results = scenario.results
+        controller.gate = scenario.gate
+        self.controller = controller
+        self._render_run(scenario.settings, scenario.results, scenario.gate)
+        self.status_var.set(self._demo_status_text(demo_run))
+
+    @staticmethod
+    def _demo_status_text(demo_run: DemoRun) -> str:
+        labels = {
+            "normal": "正常",
+            "privacy-leak": "邮箱泄露",
+            "recovered": "恢复",
+        }
+        parts: list[str] = []
+        for scenario in demo_run.scenarios:
+            passed = sum(result.status == "pass" for result in scenario.results)
+            outcome = "通过" if scenario.gate.exit_code == 0 else "阻断"
+            parts.append(
+                f"{labels.get(scenario.id, scenario.title)} "
+                f"{passed}/{len(scenario.results)} {outcome}"
+            )
+        return "示例：" + " → ".join(parts)
+
+    def _validate_config(self) -> None:
+        if self._busy:
+            return
+        path_text = self.config_var.get().strip()
+        if not path_text:
+            messagebox.showwarning("缺少配置", "请选择 gate.yaml 配置文件。", parent=self.root)
+            return
+        path = self._input_path(path_text)
+        self._start_work(
+            partial(validate_config, path),
+            self._on_validation_finished,
+            "正在离线检查配置…",
+            "配置检查失败",
+        )
+
+    def _on_validation_finished(self, report: ValidationReport) -> None:
+        rows: list[tuple[str, str, str, str, str]] = []
+        for diagnostic in (*report.errors, *report.warnings):
+            rows.append(
+                (
+                    "错误" if diagnostic.level == "error" else "告警",
+                    diagnostic.rule,
+                    diagnostic.location,
+                    single_line(diagnostic.message),
+                    "error" if diagnostic.level == "error" else "warn",
+                )
+            )
+        for environment in report.environment:
+            if environment.status == "configured":
+                rows.append(
+                    (
+                        "信息",
+                        "环境变量",
+                        f"{environment.endpoint} / {environment.variable}",
+                        "已设置",
+                        "info",
+                    )
+                )
+        if report.baseline_status == "valid" and report.baseline_path is not None:
+            rows.append(
+                (
+                    "信息",
+                    "基线",
+                    str(report.baseline_path),
+                    "基线文件有效",
+                    "info",
+                )
+            )
+        self.issue_tree.delete(*self.issue_tree.get_children())
+        if rows:
+            for index, (level, rule, location, message, tag) in enumerate(rows):
+                self.issue_tree.insert(
+                    "",
+                    tk.END,
+                    iid=f"validation-{index}",
+                    values=(level, rule, location, message),
+                    tags=(tag,),
+                )
+        else:
+            self._show_issue_message("信息", "通过", "未发现配置问题。", "info")
+
+        errors = len(report.errors)
+        warnings = len(report.warnings)
+        if errors:
+            title = f"配置检查 · {errors} 个错误"
+            if warnings:
+                title += f" · {warnings} 个告警"
+            self.issue_title_var.set(title)
+            summary = f"配置检查未通过：{errors} 个错误"
+            if warnings:
+                summary += f"，{warnings} 个告警"
+            self.status_var.set(summary + "，请查看诊断。")
+        elif warnings:
+            self.issue_title_var.set(f"配置检查 · 通过（{warnings} 个告警）")
+            self.status_var.set(
+                f"配置检查通过：{report.endpoints} 个端点，{report.cases} 条用例，"
+                f"{warnings} 个告警。"
+            )
+        else:
+            self.issue_title_var.set("配置检查 · 通过")
+            self.status_var.set(f"配置检查通过：{report.endpoints} 个端点，{report.cases} 条用例。")
+        self._refresh_actions()
+
+    def _exit_demo_mode(self) -> None:
+        if not self._demo_mode and self.demo_run is None:
+            return
+        self._demo_mode = False
+        self.demo_run = None
+        self._refresh_actions()
 
     def _render_run(
         self,
@@ -1013,7 +1222,7 @@ class PromptBarrierApp:
                 canvas.create_rectangle(start, 0, end, height, fill=color, outline="")
 
     def _update_baseline(self) -> None:
-        if self._busy:
+        if self._busy or self._demo_mode:
             return
         path_text = self.config_var.get().strip()
         if not path_text:
@@ -1150,10 +1359,29 @@ class PromptBarrierApp:
 
     def _refresh_actions(self) -> None:
         if self._busy:
+            for button in (
+                self.choose_button,
+                self.new_project_button,
+                self.validate_button,
+                self.run_button,
+                self.demo_button,
+                self.update_baseline_button,
+                self.export_button,
+            ):
+                button.state(["disabled"])
             self.export_button.state(["disabled"])
             return
+        for button in (
+            self.choose_button,
+            self.new_project_button,
+            self.validate_button,
+            self.run_button,
+            self.demo_button,
+        ):
+            button.state(["!disabled"])
         can_export = self.gate is not None and bool(self.results)
         self.export_button.state(["!disabled" if can_export else "disabled"])
+        self.update_baseline_button.state(["disabled" if self._demo_mode else "!disabled"])
 
     @staticmethod
     def _set_text(widget: tk.Text, text: str) -> None:

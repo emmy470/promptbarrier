@@ -10,7 +10,6 @@ from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 
 spec_dir = Path(SPECPATH).resolve()
 project_root = spec_dir.parent
-asset_dir = project_root / "src" / "promptbarrier" / "assets"
 version = tomllib.loads(
     (project_root / "pyproject.toml").read_text(encoding="utf-8")
 )["project"]["version"]
@@ -24,13 +23,14 @@ bundle_icon = spec_dir / (
 )
 macos_app = sys.platform == "darwin" and gui
 datas = [
-    (str(asset_dir), "promptbarrier/assets"),
+    *collect_data_files("promptbarrier"),
     *copy_metadata("promptbarrier"),
     *collect_data_files("jsonschema_specifications"),
 ]
 hiddenimports = [
     "promptbarrier.desktop",
     "promptbarrier.gui",
+    "promptbarrier.gui_project",
     "promptbarrier.desktop_selftest",
 ]
 

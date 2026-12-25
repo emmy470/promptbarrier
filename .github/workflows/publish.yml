@@ -48,8 +48,28 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/promptbarrier-wheel/bin/python" "dist/promptbarrier-$version-py3-none-any.whl"
           test "$("$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --version)" = "promptbarrier $version"
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" init --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" demo --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" validate --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" gui --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" demo --format json > "$RUNNER_TEMP/promptbarrier-demo.json"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/python" - <<'PY'
+          import json
+          import os
+          from importlib.resources import files
+          from pathlib import Path
+
+          report = json.loads(Path(os.environ["RUNNER_TEMP"], "promptbarrier-demo.json").read_text(encoding="utf-8"))
+          assert report["summary"] == {
+              "exit_codes": [0, 1, 0],
+              "expected_exit_codes": [0, 1, 0],
+              "verified": True,
+          }
+          package = files("promptbarrier.demo")
+          assert (package / "support-summary.yaml").is_file()
+          assert (package / "mock-replies.json").is_file()
+          PY
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" validate --config examples/gate.yaml
           xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --check-runtime
           xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --self-test
 

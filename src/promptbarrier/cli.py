@@ -14,11 +14,24 @@ from promptbarrier.baseline.store import (
     write_baseline,
 )
 from promptbarrier.config import ConfigError, load_config
+from promptbarrier.demo import (
+    DemoError,
+    DemoFormat,
+    render_demo_json,
+    render_demo_text,
+    run_demo,
+)
 from promptbarrier.models import Baseline, GateConfig
 from promptbarrier.report import OutputFormat, render_results
 from promptbarrier.report.console import print_console
 from promptbarrier.runner.evaluation import CaseResult, evaluate, evaluation_error_code
 from promptbarrier.scaffold import init_config
+from promptbarrier.validation import (
+    ValidationFormat,
+    render_validation_json,
+    render_validation_text,
+    validate_config,
+)
 
 app = typer.Typer(
     help="Prompt 和 Agent 的行为回归测试。",
@@ -61,6 +74,47 @@ def init(
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from None
     typer.echo(f"已生成 {output}，共 {count} 条用例。请填写模型、变量测试值和断言。")
+
+
+@app.command()
+def demo(
+    output_format: Annotated[
+        DemoFormat, typer.Option("--format", help="输出格式：text 或 json。")
+    ] = DemoFormat.TEXT,
+) -> None:
+    """运行内置免密钥客服摘要演示，依次展示正常、阻断与恢复。"""
+    try:
+        result = run_demo()
+    except DemoError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+    if output_format is DemoFormat.JSON:
+        typer.echo(render_demo_json(result))
+    else:
+        typer.echo(render_demo_text(result), nl=False)
+
+
+@app.command()
+def validate(
+    config: Annotated[Path, typer.Option("--config", help="YAML 用例配置文件。")] = Path(
+        "gate.yaml"
+    ),
+    require_baseline: Annotated[
+        bool,
+        typer.Option("--require-baseline", help="缺少基线文件时按配置错误退出。"),
+    ] = False,
+    output_format: Annotated[
+        ValidationFormat, typer.Option("--format", help="输出格式：text 或 json。")
+    ] = ValidationFormat.TEXT,
+) -> None:
+    """离线检查配置、源文件、环境变量、基线与费用门槛。"""
+    report = validate_config(config, require_baseline=require_baseline)
+    if output_format is ValidationFormat.JSON:
+        typer.echo(render_validation_json(report))
+    else:
+        typer.echo(render_validation_text(report))
+    if report.exit_code:
+        raise typer.Exit(report.exit_code)
 
 
 @app.command()

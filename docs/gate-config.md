@@ -28,6 +28,16 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 
 简单占位符 `{{ name }}` 的名称可以使用 ASCII 字母、数字和下划线，首字符为字母或下划线。变量去重后按首次出现的顺序写入 `description`。以 `\{{` 开头的文本及复杂模板表达式保留原文。请在生成的消息中填写测试值，并设置模型端点和每条 `assert`。骨架中的 `model` 和 `assert.value` 为 `null`，配置校验会在向端点发送请求前指出待填字段。[完整接入示例](../examples/init-from-prompts/README.md)
 
+### 离线配置预检
+
+运行 `promptbarrier validate --config gate.yaml` 可在不发起模型请求、不写入基线的情况下检查配置。追加 `--require-baseline` 可在缺少基线文件时按配置错误处理，追加 `--format json` 可取得结构化诊断。合法配置或仅告警返回退出码 `0`，配置错误、缺少必需环境变量或损坏基线返回 `2`。
+
+校验覆盖 YAML 格式与重复键、字段和断言配置、`content_file` 引用与路径安全、环境变量状态（仅端点、变量名与 `configured` / `missing` / `invalid`，不回显值）、基线存在性/格式/用例指纹，以及启用 `max_case_cost_usd` 或 `max_total_cost_increase_pct` 但缺少单价时的告警。
+
+### 桌面端新建评测项目
+
+桌面界面点击「新建评测项目…」或按 `Ctrl+N`，读取单个 `.md`、`.txt` 或 `.prompt` 提示词并识别简单 `{{ variable }}` 变量。填写端点 `base_url`、`model`、可选的 `api_key_env`（仅环境变量名）、变量测试值与 `contains` 预期文本后，程序先通过 `GateConfig` 结构预检，再另存为 v1 配置。提示词以渲染后的内联快照保存，已有输出文件不会被覆盖。密钥环境变量尚未设置时仍可保存配置，创建完成后主窗口自动载入配置并刷新端点与标签选项。
+
 ## 顶层字段
 
 | 字段 | 约束与默认值 |
@@ -175,6 +185,9 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 
 运行 `promptbarrier gui --config gate.yaml` 可打开桌面评测工作台，也可从 Release 下载独立 GUI 程序。桌面界面读取与 CLI 相同的 `gate.yaml` 和 v1 基线，支持选择配置文件、按端点和标签筛选、后台运行评测、查看门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断。
 
+- 点击「运行示例」可在本机回环端点体验正常 `4/4` → 合成邮箱泄露 `3/4` 阻断（`invoice-resend` 触发 `fail_on_critical_tag`）→ 恢复 `4/4`，示例不读写用户配置或基线。
+- 点击「检查配置」复用 `validate` 的离线检查，结果显示在门禁诊断面板，不改变当前评测结果或基线。
+- 点击「新建评测项目…」从单个提示词文件生成并载入 v1 配置，创建后可直接运行评测与更新基线。
 - 端点与标签筛选只影响当前评测范围，规则与 CLI 的 `--endpoint`、`--tag` 一致。
 - 更新基线时会要求填写非空原因，并全量评测所有端点和用例。存在配置错误或执行错误时保留原基线并拒绝写入。
 - 最近一次评测可导出为 Markdown、JSON 或 JUnit，报告使用与 CLI 相同的结果和门禁判定。
@@ -185,6 +198,18 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 
 ```shell
 promptbarrier run --config gate.yaml --endpoint local-demo --tag critical --concurrency 4 --format json
+```
+
+在运行真实端点前，可先执行下方命令确认配置、密钥环境变量与基线状态。该命令不会向模型发送请求，也不会写入基线文件。
+
+```shell
+promptbarrier validate --config gate.yaml --require-baseline
+```
+
+无需任何模型密钥即可体验内置客服摘要演示，三个场景的门禁退出码依次为 `0 → 1 → 0`。
+
+```shell
+promptbarrier demo --format text
 ```
 
 | 参数 | 行为 |
