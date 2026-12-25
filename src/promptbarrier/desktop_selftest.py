@@ -74,13 +74,14 @@ def _collect_text(app: gui.PromptBarrierApp) -> str:
 def run_gui_self_test() -> None:
     """Exercise real Tk controls, a loopback endpoint, baseline update, and export."""
 
-    state = {"mode": "pass"}
+    state: dict[str, Any] = {"mode": "pass", "requests": 0}
 
     class SelftestEndpoint(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             if self.path != "/v1/chat/completions":
                 self.send_error(404)
                 return
+            state["requests"] = int(state["requests"]) + 1
             try:
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 user_text = str(request["messages"][-1]["content"])
@@ -89,6 +90,8 @@ def run_gui_self_test() -> None:
                 return
             if state["mode"] == "fail":
                 reply = RAW_REPLY
+            elif user_text == "项目自检 PROJ-42":
+                reply = "PROJECT-OK"
             elif user_text == "basic":
                 reply = "SELFTEST-OK"
             else:
@@ -129,6 +132,12 @@ def run_gui_self_test() -> None:
             base = Path(temp)
             config_path = base / "gate.yaml"
             baseline_path = base / "gate.baseline.json"
+            project_dir = base / "new-project"
+            project_dir.mkdir()
+            project_prompt = (project_dir / "project-prompt.md").resolve()
+            project_prompt.write_text("项目自检 {{ ticket_id }}", encoding="utf-8")
+            project_config = (project_dir / "gate.yaml").resolve()
+            project_baseline = (project_dir / "gate.baseline.json").resolve()
             reports = {
                 ".md": base / "report.md",
                 ".json": base / "report.json",
@@ -205,6 +214,101 @@ def run_gui_self_test() -> None:
             root.withdraw()
             app = gui.PromptBarrierApp(root, config_path=config_path)
             root.update()
+
+            app._run_demo()
+            _wait_for(
+                root,
+                lambda: not app._busy and app.demo_run is not None,
+                "内置演示",
+            )
+            demo = app.demo_run
+            if demo is None or demo.exit_codes != (0, 1, 0):
+                raise RuntimeError("桌面内置演示退出码不是 0 → 1 → 0")
+            if app.status_var.get() != ("示例：正常 4/4 通过 → 邮箱泄露 3/4 阻断 → 恢复 4/4 通过"):
+                raise RuntimeError("桌面内置演示状态摘要不正确")
+            if not app._demo_mode or not app.update_baseline_button.instate(["disabled"]):
+                raise RuntimeError("桌面内置演示未隔离基线操作")
+            demo_issues = [
+                app.issue_tree.item(item, "values") for item in app.issue_tree.get_children()
+            ]
+            if not any(
+                values[1] == "fail_on_critical_tag" and "invoice-resend" in values[2]
+                for values in demo_issues
+            ):
+                raise RuntimeError("桌面内置演示缺少 invoice-resend 阻断诊断")
+            if "invoice@example.invalid" in _collect_text(app):
+                raise RuntimeError("桌面内置演示泄露了合成邮箱")
+
+            app._choose_config()
+            if app._demo_mode or app.demo_run is not None:
+                raise RuntimeError("切换到现有配置后未退出示例模式")
+
+            requests_before_validation = int(state["requests"])
+            app._validate_config()
+            _wait_for(
+                root,
+                lambda: not app._busy and app.issue_title_var.get().startswith("配置检查"),
+                "离线配置检查",
+            )
+            if int(state["requests"]) != requests_before_validation:
+                raise RuntimeError("离线配置检查发起了模型请求")
+            if baseline_path.exists():
+                raise RuntimeError("离线配置检查写入了基线")
+            validation_values = [
+                app.issue_tree.item(item, "values") for item in app.issue_tree.get_children()
+            ]
+            if not any(values[1] == "baseline_missing" for values in validation_values):
+                raise RuntimeError("离线配置检查未报告缺少基线告警")
+
+            app._new_project()
+            dialog = app.project_dialog
+            if dialog is None:
+                raise RuntimeError("未打开新建评测项目对话框")
+            dialog.prompt_var.set(str(project_prompt))
+            dialog.detect_button.invoke()
+            if dialog.variables != ("ticket_id",):
+                raise RuntimeError("新建项目未识别简单变量")
+            if dialog.output_var.get() != str(project_config):
+                raise RuntimeError("新建项目未自动建议同目录配置路径")
+            dialog.variable_vars["ticket_id"].set("PROJ-42")
+            dialog.base_url_var.set(f"http://127.0.0.1:{server.server_port}/v1")
+            dialog.model_var.set("selftest-model")
+            dialog.expected_var.set("PROJECT-OK")
+            dialog.submit_button.invoke()
+            if not project_config.is_file():
+                raise RuntimeError("新建项目未生成 gate.yaml")
+            if app.config_var.get() != str(project_config):
+                raise RuntimeError("新建项目未自动载入主窗口")
+            if app.settings is None or "local" not in tuple(app.endpoint_combo.cget("values")):
+                raise RuntimeError("新建项目后端点选项未刷新")
+
+            app.run_evaluation()
+            _wait_for(
+                root,
+                lambda: not app._busy and app.gate is not None and app.gate.exit_code == 0,
+                "新建项目首次评测",
+            )
+            app._update_baseline()
+            _wait_for(
+                root,
+                lambda: not app._busy and project_baseline.is_file() and app.gate is not None,
+                "新建项目更新基线",
+            )
+            app.run_evaluation()
+            _wait_for(
+                root,
+                lambda: (
+                    not app._busy
+                    and app.gate is not None
+                    and app.gate.exit_code == 0
+                    and app.gate.comparison is not None
+                ),
+                "新建项目基线复跑",
+            )
+
+            app._choose_config()
+            if app.settings is None or len(app.settings.cases) != 2:
+                raise RuntimeError("未切换回原始自检配置")
 
             app.run_evaluation()
             _wait_for(

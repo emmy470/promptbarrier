@@ -11,7 +11,7 @@
 
 **Define regression cases for prompts and agents in YAML, then check output quality, cost, and latency in GitHub pull requests.**
 
-In addition to the CLI and GitHub Action, native desktop applications for Windows, Linux, and macOS let you run evaluations locally, inspect per-assertion details and baseline comparisons, and export reports.
+In addition to the CLI and GitHub Action, native desktop applications for Windows, Linux, and macOS let you run a key-free built-in demo, validate configuration offline, create a project from one prompt file, run evaluations locally, inspect per-assertion details and baseline comparisons, and export reports.
 
 [![CI](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/emmy470/promptbarrier/actions/workflows/ci.yml?query=branch%3Amain)
 [![PyPI](https://img.shields.io/pypi/v/promptbarrier.svg)](https://pypi.org/project/promptbarrier/)
@@ -43,22 +43,42 @@ promptbarrier gui --config gate.yaml
 You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.7.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.8.0"
 ```
 
-GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.7.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.7.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.8.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.8.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.7.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.8.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## Desktop GUI
 
 Run `promptbarrier gui --config gate.yaml` in an environment with the CLI installed, or download the GUI archive for your platform from GitHub Releases. On Windows, extract the archive and double-click `promptbarrier-gui.exe`. On macOS, open `promptbarrier.app`. On Linux, run `./promptbarrier-gui`.
 
-The desktop application lets you choose a configuration file, filter by endpoint and tag, and run evaluations in the background. It shows the gate result, weighted pass rate, P95 latency, estimated cost, status distribution, case results, per-assertion details, baseline comparison, and gate diagnostics. Updating a baseline requires a non-empty reason and leaves the existing baseline untouched when configuration or execution errors occur. You can export the latest run as Markdown, JSON, or JUnit.
+The desktop application includes a key-free built-in demo that runs normal `4/4` → synthetic email leak `3/4` blocked (`invoice-resend` triggers `fail_on_critical_tag`) → recovered `4/4`, an offline configuration check covering YAML, assertions, source files, environment variables, and baselines, and a New Evaluation Project dialog (`Ctrl+N`) that builds and loads a v1 configuration from one `.md`, `.txt`, or `.prompt` file. You can also choose an existing configuration file, filter by endpoint and tag, and run evaluations in the background. The application shows the gate result, weighted pass rate, P95 latency, estimated cost, status distribution, case results, per-assertion details, baseline comparison, and gate diagnostics. Updating a baseline requires a non-empty reason and leaves the existing baseline untouched when configuration or execution errors occur. You can export the latest run as Markdown, JSON, or JUnit.
 
 The UI and exported reports never display raw model replies. The API key check only reports whether the environment variable required by each endpoint is set and never reads or shows its value. Startup failures are logged to `%LOCALAPPDATA%\promptbarrier\startup-error.log` on Windows and `$XDG_STATE_HOME/promptbarrier/startup-error.log` on Linux and macOS (falling back to `~/.local/state/promptbarrier/startup-error.log`).[Desktop downloads, checksums, and usage](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md#desktop-gui)
 
 ## Quick start
+
+### Key-free demo and offline validation
+
+Run the built-in support-summary demo without any model key or network service. Its three scenarios reuse real configuration loading, an in-memory baseline, the gate engine, and a local loopback endpoint, and never write to your configuration or baseline files.
+
+```shell
+promptbarrier demo
+promptbarrier demo --format json
+```
+
+Text mode ends with `演示完成：门禁退出码 0 → 1 → 0`; JSON mode includes `synthetic: true`, `summary.exit_codes`, and per-case and per-assertion results for all three scenarios. In the blocking scenario, `invoice-resend` triggers `fail_on_critical_tag`. Reports never include raw model replies or the synthetic email address.
+
+Before running a real endpoint or enabling CI, validate the configuration offline. `validate` sends no model requests and writes no baseline. It exits `0` for a valid configuration or warnings only, and `2` for configuration errors, missing required environment variables, or an invalid baseline. Add `--require-baseline` to fail when the baseline is missing, and `--format json` for structured diagnostics.
+
+```shell
+promptbarrier validate --config gate.yaml
+promptbarrier validate --config gate.yaml --require-baseline --format json
+```
+
+### Generate a configuration from existing prompts
 
 If your repository already contains prompt files, generate a case skeleton from `prompts/`.
 
@@ -106,6 +126,8 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 
 | Command | Purpose |
 | --- | --- |
+| `promptbarrier demo` | Run the key-free built-in support-summary demo showing normal, blocked, and recovered scenarios (`--format text\|json`) |
+| `promptbarrier validate --config gate.yaml` | Offline check of configuration, source files, environment-variable state, baseline, assertions, and pricing (`--require-baseline`, `--format text\|json`) |
 | `promptbarrier init --prompt-dir prompts --output gate.yaml` | Scan existing prompt files, list variables, and generate snapshot-based case skeletons |
 | `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | Generate case skeletons that reference prompt source files directly |
 | `promptbarrier run --config gate.yaml` | Run assertions and thresholds. Supports `--endpoint`, `--tag`, `--concurrency`, and `--format` |
@@ -223,7 +245,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.7.0
+      - uses: emmy470/promptbarrier@v0.8.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -274,6 +296,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 - [x] Optional repeated sampling, `flaky` diagnostics, and sample-pass-rate gates
 - [x] Multiple assertions per case, `not_regex`, and per-assertion reports
 - [x] Desktop GUI and standalone GUI packages for Windows, Linux, and macOS
+- [x] Key-free built-in demo, offline configuration validation, and desktop project creation from one prompt file
 
 ## License, contributions, and documentation
 

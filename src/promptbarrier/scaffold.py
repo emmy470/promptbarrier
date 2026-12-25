@@ -2,6 +2,7 @@
 
 import re
 import stat
+from collections.abc import Mapping
 from contextlib import suppress
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def init_config(prompt_dir: Path, output: Path, *, use_file_references: bool = F
         if not text.strip():
             continue
         case: dict[str, object] = {"id": path.relative_to(prompt_dir).as_posix()}
-        variables = list(dict.fromkeys(_VARIABLE.findall(text)))
+        variables = detect_variables(text)
         if variables:
             case["description"] = f"待填写变量 {'、'.join(variables)}"
         message: dict[str, object] = {"role": "user"}
@@ -71,9 +72,57 @@ def init_config(prompt_dir: Path, output: Path, *, use_file_references: bool = F
         ],
         "cases": cases,
     }
-    payload = _HEADER + yaml.dump(document, Dumper=_GateDumper, allow_unicode=True, sort_keys=False)
+    payload = dump_config_yaml(document, header=_HEADER)
     _write_new_config(output, payload)
     return len(cases)
+
+
+def detect_variables(text: str) -> list[str]:
+    """Return simple template variables in first-seen order."""
+    return list(dict.fromkeys(_VARIABLE.findall(text)))
+
+
+def substitute_variables(text: str, values: Mapping[str, str]) -> str:
+    """Replace recognized simple variables while preserving escaped/complex templates."""
+
+    def replace(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in values:
+            raise ConfigError(f"缺少变量 {name} 的测试值")
+        return values[name]
+
+    return _VARIABLE.sub(replace, text)
+
+
+def prompt_literal(text: str) -> str:
+    """Mark inline prompt text for YAML block-scalar output."""
+    return _PromptText(text)
+
+
+def dump_config_yaml(document: dict[str, object], *, header: str) -> str:
+    """Serialize a gate document using PromptBarrier's YAML conventions."""
+    return header + yaml.dump(
+        document,
+        Dumper=_GateDumper,
+        allow_unicode=True,
+        sort_keys=False,
+    )
+
+
+def read_prompt_text(path: Path) -> str:
+    """Read one supported prompt file after checking type, link, and UTF-8 safety."""
+    candidate = Path(path)
+    if candidate.suffix.lower() not in PROMPT_SUFFIXES:
+        raise ConfigError(f"提示词文件 {candidate} 仅支持 .md、.txt 或 .prompt")
+    try:
+        metadata = candidate.lstat()
+    except OSError:
+        raise ConfigError(f"无法读取提示词文件 {candidate}") from None
+    if stat.S_ISLNK(metadata.st_mode) or (getattr(metadata, "st_reparse_tag", 0) == _JUNCTION_TAG):
+        raise ConfigError(f"提示词文件 {candidate} 不能是符号链接或 Windows 目录联接")
+    if not stat.S_ISREG(metadata.st_mode):
+        raise ConfigError(f"提示词文件 {candidate} 须为普通文件")
+    return _read_prompt(candidate)
 
 
 def _prompt_paths(root: Path) -> list[Path]:
@@ -135,10 +184,20 @@ def _read_prompt(path: Path) -> str:
 
 
 def _write_new_config(output: Path, payload: str) -> None:
+    write_new_config(output, payload, existence_hint="请用 --output 指定其他路径")
+
+
+def write_new_config(
+    output: Path,
+    payload: str,
+    *,
+    existence_hint: str = "请选择其他路径",
+) -> None:
+    """Create a new UTF-8 YAML file without overwriting an existing file."""
     try:
         stream = output.open("x", encoding="utf-8", newline="\n")
     except FileExistsError:
-        raise ConfigError(f"输出文件 {output} 已存在，请用 --output 指定其他路径") from None
+        raise ConfigError(f"输出文件 {output} 已存在，{existence_hint}") from None
     except (OSError, ValueError):
         raise ConfigError(f"无法创建配置文件 {output}") from None
 

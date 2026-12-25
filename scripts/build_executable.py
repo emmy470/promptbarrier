@@ -51,6 +51,7 @@ def main() -> None:
                 "--name=promptbarrier",
                 "--onefile",
                 "--copy-metadata=promptbarrier",
+                "--collect-data=promptbarrier",
                 "--collect-data=jsonschema_specifications",
                 "--python-option=X utf8",
                 "--distpath",
@@ -168,7 +169,12 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    env = {**os.environ, "NO_PROXY": "127.0.0.1", "NO_COLOR": "1"}
+    env = {
+        **os.environ,
+        "NO_PROXY": "127.0.0.1,localhost",
+        "no_proxy": "127.0.0.1,localhost",
+        "NO_COLOR": "1",
+    }
 
     def run(*args: str, code: int = 0) -> str:
         executed = subprocess.run(
@@ -191,6 +197,70 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
         raise RuntimeError("Executable version does not match pyproject.toml")
     if "baseline" not in run("--help"):
         raise RuntimeError("Executable help is missing the baseline command")
+    if "demo" not in run("--help") or "validate" not in run("--help"):
+        raise RuntimeError("Executable help is missing the demo or validate command")
+
+    demo_report = json.loads(run("demo", "--format", "json"))
+    if demo_report.get("synthetic") is not True or demo_report.get("summary") != {
+        "exit_codes": [0, 1, 0],
+        "expected_exit_codes": [0, 1, 0],
+        "verified": True,
+    }:
+        raise RuntimeError("Standalone built-in demo did not return 0 → 1 → 0")
+    if "invoice@example.invalid" in json.dumps(demo_report):
+        raise RuntimeError("Standalone built-in demo disclosed the synthetic email")
+    demo_text = run("demo")
+    if "门禁退出码 0 → 1 → 0" not in demo_text or "fail_on_critical_tag" not in demo_text:
+        raise RuntimeError("Standalone built-in demo text report is incomplete")
+
+    validation = run("validate", "--config", str(ROOT / "examples/gate.yaml"))
+    if "配置有效" not in validation or "基线" not in validation:
+        raise RuntimeError("Standalone validation did not accept the example config")
+    validation_json = json.loads(
+        run("validate", "--config", str(ROOT / "examples/gate.yaml"), "--format", "json")
+    )
+    if validation_json.get("loaded") is not True or validation_json.get("valid") is not True:
+        raise RuntimeError("Standalone JSON validation did not accept the example config")
+    invalid_path = scratch / "invalid-validation.yaml"
+    invalid_path.write_text("version: [\n", encoding="utf-8")
+    run("validate", "--config", str(invalid_path), code=2)
+    missing_baseline = scratch / "validation-missing-baseline.yaml"
+    document = yaml.safe_load((ROOT / "examples/gate.yaml").read_text(encoding="utf-8"))
+    document["baseline"] = "absent-validation-baseline.json"
+    missing_baseline.write_text(
+        yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    run("validate", "--config", str(missing_baseline), code=0)
+    missing_required = run(
+        "validate",
+        "--config",
+        str(missing_baseline),
+        "--require-baseline",
+        code=2,
+    )
+    if "baseline_missing" not in missing_required:
+        raise RuntimeError("Standalone validation omitted the required-baseline diagnostic")
+    missing_key = scratch / "validation-missing-key.yaml"
+    key_document = yaml.safe_load((ROOT / "examples/gate.yaml").read_text(encoding="utf-8"))
+    key_variable = "PROMPTBARRIER_RELEASE_VALIDATE_MISSING_KEY"
+    key_document["endpoints"][0]["api_key_env"] = key_variable
+    missing_key.write_text(
+        yaml.safe_dump(key_document, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    env.pop(key_variable, None)
+    missing_key_output = run(
+        "validate",
+        "--config",
+        str(missing_key),
+        "--format",
+        "json",
+        code=2,
+    )
+    missing_key_report = json.loads(missing_key_output)
+    if missing_key_report["environment"][0]["status"] != "missing":
+        raise RuntimeError("Standalone validation did not report missing key state")
+    if key_variable not in missing_key_output or "demo-token" in missing_key_output:
+        raise RuntimeError("Standalone validation disclosed or omitted credential metadata")
 
     with ThreadingHTTPServer(("127.0.0.1", 0), ModelEndpoint) as endpoint:
         config = yaml.safe_load((ROOT / "examples/gate.yaml").read_text(encoding="utf-8"))
@@ -204,7 +274,7 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
             run("baseline", "update", "--reason", "独立程序发版验收")
             report = json.loads(run("run", "--format", "json"))
             if report["summary"] != {"pass": 2, "fail": 0, "error": 0}:
-                raise RuntimeError("Standalone run did not pass both synthetic cases")
+                raise RuntimeError("Standalone run did not pass both example cases")
             blocking = True
             report_text = run("run", "--format", "markdown", code=1)
             if "通过 1 · 失败 1 · 错误 0" not in report_text or "门禁退出码 `1`" not in report_text:
