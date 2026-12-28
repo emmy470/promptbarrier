@@ -1,19 +1,17 @@
 """Build, fingerprint, and atomically store baselines."""
 
 import json
-import os
 from collections.abc import Iterable, Mapping, Sequence
-from contextlib import suppress
 from datetime import UTC, datetime
 from fractions import Fraction
 from hashlib import sha256
 from math import ceil
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from pydantic import ValidationError
 
 from promptbarrier.config import ConfigError, format_validation_issue
+from promptbarrier.files import replace_text
 from promptbarrier.json_output import decode_json_output
 from promptbarrier.models import (
     Baseline,
@@ -161,32 +159,12 @@ def write_baseline(path: str | Path, baseline: Baseline) -> None:
     validated = _validate_baseline(baseline.model_dump(warnings=False), target)
     excluded = {"reason"} if validated.reason is None else None
     payload = validated.model_dump_json(indent=2, exclude=excluded) + "\n"
-    temporary_path: Path | None = None
     try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=target.parent,
-            prefix=f".{target.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as stream:
-            temporary_path = Path(stream.name)
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary_path, target)
-        temporary_path = None
+        replace_text(target, payload)
     except OSError as exc:
         raise BaselineError(
             f"无法写入基线文件 {target}（{exc.strerror or type(exc).__name__}）"
         ) from None
-    finally:
-        if temporary_path is not None:
-            with suppress(OSError):
-                temporary_path.unlink(missing_ok=True)
 
 
 def _build_endpoint(

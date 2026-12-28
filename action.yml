@@ -26,6 +26,12 @@ outputs:
   report-path:
     description: Absolute path to the full Markdown report
     value: ${{ steps.evaluate.outputs.report-path }}
+  json-path:
+    description: Absolute path to the JSON evaluation for offline reports
+    value: ${{ steps.evaluate.outputs.json-path }}
+  html-path:
+    description: Absolute path to the standalone HTML report
+    value: ${{ steps.evaluate.outputs.html-path }}
 
 runs:
   using: composite

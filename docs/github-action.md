@@ -1,6 +1,6 @@
 # GitHub Action
 
-用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml`、被引用的提示词文件和基线文件提交到仓库。以下工作流固定使用 `v0.8.0`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。接入前可先运行 `promptbarrier validate --config gate.yaml --require-baseline` 离线检查配置、密钥状态与基线。[配置与基线](gate-config.md) · [单用例多断言](gate-config.md#单用例多断言) · [重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁) · [GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier)
+用 `promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"` 生成基线，将 `gate.yaml`、被引用的提示词文件和基线文件提交到仓库。以下工作流固定使用 `v0.9.0`。若端点配置了 `api_key_env: MODEL_API_KEY`，在仓库的 Actions secrets 中提供同名密钥。接入前可先运行 `promptbarrier validate --config gate.yaml --require-baseline` 离线检查配置、密钥状态与基线。[配置与基线](gate-config.md) · [单用例多断言](gate-config.md#单用例多断言) · [重复采样与 flaky 门禁](gate-config.md#重复采样与-flaky-门禁) · [GitHub Marketplace](https://github.com/marketplace/actions/promptbarrier)
 
 ```yaml
 name: Prompt regression
@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - id: gate
-        uses: emmy470/promptbarrier@v0.8.0
+        uses: emmy470/promptbarrier@v0.9.0
         with:
           config: gate.yaml
           comment: "true"
@@ -47,6 +47,26 @@ jobs:
 
 Action 只运行一次评测。Job Summary 与 PR 评论展示同一份 Markdown，包含逐用例状态与诊断、多断言逐条明细、加权通过率、样本通过数与 `flaky` 诊断、P95 延迟、费用和基线差值。重跑同一 PR 时更新原评论。较长的报告在两个位置都显示同一份预览，完整内容通过 `report-path` 取得。重复采样与多断言由 `gate.yaml` 的 `assert`、`samples` 与 `min_sample_pass_rate` 配置控制，不需要额外 Action 输入。[报告内容](gate-config.md#报告格式)
 
-Action 先写报告，再返回 `exit-code`。`0` 为通过，`1` 为门禁阻断，`2` 为配置错误，`3` 为执行错误（含任一样本最终执行失败）。后续步骤可用 `if: always()` 读取 `steps.gate.outputs.report-path` 获取本次评测的完整 Markdown 文件。
+Action 先写报告，再返回 `exit-code`。`0` 为通过，`1` 为门禁阻断，`2` 为配置错误，`3` 为执行错误（含任一样本最终执行失败）。同一作业中的后续步骤可读取三个文件的绝对路径。
+
+| 输出 | 文件 | 用途 |
+| --- | --- | --- |
+| `report-path` | `report.md` | 完整 Markdown，包含超出摘要预览的行 |
+| `json-path` | `report.json` | 本次评测的结构化结果，可用 `promptbarrier report --input report.json` 离线转换 |
+| `html-path` | `report.html` | 可直接用浏览器打开的独立报告 |
+
+在上文的 `id: gate` 步骤之后加上以下步骤，即可在门禁阻断时也保留报告供下载。
+
+```yaml
+      - name: Save evaluation reports
+        if: always() && steps.gate.outputs.report-path != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: promptbarrier-reports
+          path: |
+            ${{ steps.gate.outputs.report-path }}
+            ${{ steps.gate.outputs.json-path }}
+            ${{ steps.gate.outputs.html-path }}
+```
 
 [CI 失败排查](faq.md#ci-失败怎么排查) · [PR 评论排查](faq.md#为什么看不到-pr-评论)

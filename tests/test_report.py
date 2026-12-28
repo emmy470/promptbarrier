@@ -85,6 +85,11 @@ async def test_one_evaluation_renders_consistent_reports_in_all_formats() -> Non
         assert "回复须为一个有效的 JSON 值" in text
     assert "门禁退出码 1" in terminal and "门禁退出码 `1`" in markdown
 
+    html = reports[OutputFormat.HTML]
+    assert "门禁退出码 1" in html and "max_total_cost_increase_pct" in html
+    assert "25.00%" in html and "基线 100.00% · -75.00 个百分点" in html
+    assert "$0.014" in html and "基线 $0.01 · +$0.004（+40%）" in html
+
     document = json.loads(reports[OutputFormat.JSON])
     assert document["summary"] == {"pass": 1, "fail": 1, "error": 0}
     assert [case["status"] for case in document["results"]] == ["fail", "pass"]

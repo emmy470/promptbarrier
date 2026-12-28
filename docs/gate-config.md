@@ -128,7 +128,7 @@ thresholds:
 
 带 `critical` 标签的用例不适用 `min_sample_pass_rate` 的比例容差，要求全部样本通过。启用 `thresholds.fail_on_critical_tag` 后，`critical` 用例出现 `flaky` 或 `fail` 时直接触发 `fail_on_critical_tag` 阻断。未启用时，该用例按未通过计入端点加权通过率。
 
-终端、Markdown、JSON、JUnit 和 GitHub Action 报告均展示采样数、通过样本数、`flaky` 状态与失败样本诊断。token 用量和估算费用累计全部样本，端点 P95 使用全部样本延迟，单用例耗时取样本均值。多样本基线另存 `sample_count`、`passed_samples` 与逐样本摘要，聚合 `output_digest` 按样本顺序计算。
+终端、Markdown、HTML、JSON、JUnit 和 GitHub Action 报告均展示采样数、通过样本数、`flaky` 状态与失败样本诊断。token 用量和估算费用累计全部样本，端点 P95 使用全部样本延迟，单用例耗时取样本均值。多样本基线另存 `sample_count`、`passed_samples` 与逐样本摘要，聚合 `output_digest` 按样本顺序计算。
 
 ## 断言
 
@@ -190,7 +190,7 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 - 点击「新建评测项目…」从单个提示词文件生成并载入 v1 配置，创建后可直接运行评测与更新基线。
 - 端点与标签筛选只影响当前评测范围，规则与 CLI 的 `--endpoint`、`--tag` 一致。
 - 更新基线时会要求填写非空原因，并全量评测所有端点和用例。存在配置错误或执行错误时保留原基线并拒绝写入。
-- 最近一次评测可导出为 Markdown、JSON 或 JUnit，报告使用与 CLI 相同的结果和门禁判定。
+- 最近一次评测可导出为 Markdown、HTML、JSON 或 JUnit，报告使用与 CLI 相同的结果和门禁判定。
 - 界面和导出报告均不显示原始模型回复。密钥检查只提示端点声明的环境变量是否已设置，不读取或展示密钥值。
 - 独立桌面入口支持 `--check-runtime` 和 `--self-test`；启动失败时写入诊断日志，路径见[桌面程序说明](binaries.md#桌面图形界面)。
 
@@ -218,7 +218,8 @@ promptbarrier demo --format text
 | `--endpoint NAME` | 选择被测端点，缺省时评测所有声明的端点。评审端点仍从完整配置解析 |
 | `--tag TAG` | 只运行声明该标签的用例 |
 | `--concurrency N` | 覆盖 `defaults.concurrency`，`N` 为正整数 |
-| `--format` | `text`、`markdown`、`json` 或 `junit`，默认 `text` |
+| `--format` | `text`、`markdown`、`html`、`json` 或 `junit`，默认 `text` |
+| `--save-last` | 额外保存当前评测的 JSON 到工作目录下的 `.promptbarrier/last.json`，默认关闭 |
 
 退出码按优先级依次为配置错误 `2`、任一样本最终执行错误 `3`、门禁失败 `1`，其余为通过 `0`。运行未完成时，输出保留逐用例状态、样本与错误原因，并跳过汇总门禁。`--endpoint` 对比指定端点。`--tag` 只运行部分用例时，绝对阈值针对所选用例检查，基线对比保留逐用例差异并跳过汇总差值与总费用涨幅检查。用例指纹与删除告警仍以全量配置判定。
 
@@ -228,12 +229,13 @@ promptbarrier demo --format text
 | --- | --- |
 | `text` | Rich 终端状态、逐用例诊断、多断言逐条明细、样本与 `flaky` 信息、端点汇总和门禁退出码 |
 | `markdown` | 端点基线差值、逐用例结果（含通过样本数）；存在多断言时增加“逐断言结果”表格，列出样本、序号、类型、状态、得分和说明；另含门禁诊断表格 |
+| `html` | 独立网页，内嵌样式与图标。展示门禁、端点汇总、基线变化、用例、样本与断言。未通过用例默认展开，可筛选并折叠详情 |
 | `json` | `summary`、`results` 和 `gate`，包含用量、评审分数与结构化基线差异。单样本结果的 `assertions` 与多样本结果的 `samples[].assertions` 按顺序保存 `number`、`type`、`status`、`score`、`reason` 和 `error_kind`。多样本结果另含 `sample_count`、`passed_samples`、`sample_pass_rate` 和逐样本 `samples` |
 | `junit` | 用例及阈值失败项，失败或错误的节点正文保留诊断；多断言用例在 `system-out` 中列出逐断言结果，运行时 `properties` 增加 `promptbarrier.assertions.total`、`promptbarrier.assertions.passed`、`promptbarrier.assertions.failed` 和 `promptbarrier.assertions.error` 计数；多样本用例另带样本计数属性和诊断，`properties` 记录逐用例统计、样本汇总和门禁退出码，`system-out` 提供汇总与告警 |
 
-报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染四种格式。[报告一致性测试](../tests/test_report.py)
+报告使用同一批评测结果和门禁判定。通过率差值按百分点显示，费用差值以美元显示。报告保留断言诊断和回复指纹等评测信息。已有 `evaluate()` 结果和 `evaluate_gate()` 判定时，可直接渲染五种格式。[报告一致性测试](../tests/test_report.py)
 
-桌面图形界面复用同一批评测结果和门禁判定，可查看逐断言明细与基线对比，并导出 Markdown、JSON 或 JUnit。
+桌面图形界面复用同一批评测结果和门禁判定，可查看逐断言明细与基线对比，并导出 Markdown、HTML、JSON 或 JUnit。
 
 ```python
 from promptbarrier.report import OutputFormat, render_results
@@ -243,6 +245,31 @@ reports = {
     for output_format in OutputFormat
 }
 ```
+
+### 离线报告
+
+在执行 `run` 的目录中保存并查看评测结果。`run` 返回本次门禁退出码，即使阻断，也可以在下一条命令里查看诊断。
+
+```shell
+promptbarrier run --config gate.yaml --save-last
+promptbarrier report --last --format md
+promptbarrier report --last --format html --output report.html
+```
+
+`--save-last` 与 `run --format json` 使用同一份结果。生成评测结果后才替换缓存，包括门禁阻断和带逐用例执行错误的结果。若配置加载失败或缓存写入失败，命令返回 `2`，原缓存仍指向上一次成功保存的评测。多次运行共用工作目录时，最后完成保存的结果生效。需要保留多次评测时，可将各次 `run --format json` 重定向到不同的文件。
+
+`report` 仅使用本地 JSON，可在没有配置、基线和模型密钥的机器上运行。它按已记录的门禁判定生成报告，模型请求和基线写入次数均为零。只想在本次评测中直接输出 HTML 时，可用 `promptbarrier run --format html > report.html`。
+
+| 参数 | 行为 |
+| --- | --- |
+| `--last` | 默认读取当前工作目录下的 `.promptbarrier/last.json` |
+| `--input FILE` | 读取指定的 UTF-8 JSON，与 `--last` 互斥。可用 `run --format json`、桌面导出的 JSON、Action 的 `json-path` 或 `demo --format json`。支持 v0.8.0 的普通评测和三场景演示文件 |
+| `--format` | `md`（默认）或 `markdown` 输出 Markdown，`html` 输出可在浏览器中直接打开的独立网页 |
+| `--output FILE`、`-o FILE` | 在已有目录中新建 UTF-8 文件。目标已存在时拒绝写入。省略时写入标准输出 |
+
+转换成功返回 `0`，参数冲突、缺文件、JSON 解析或校验失败、输出失败均返回 `2`。CI 使用 `run` 或 Action 的 `exit-code` 判断门禁。演示报告按原顺序保留三个场景的 `0 → 1 → 0`。
+
+缓存和导出的 JSON 包含端点名、用例 ID、断言诊断、耗时、用量以及可用的基线差值和回复指纹。promptbarrier 生成的报告省略密钥值与原始模型回复。将 `.promptbarrier/` 加入项目的 `.gitignore` 可让最近结果仅保存在本机。
 
 ## 基线文件
 

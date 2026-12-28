@@ -140,6 +140,7 @@ def run_gui_self_test() -> None:
             project_baseline = (project_dir / "gate.baseline.json").resolve()
             reports = {
                 ".md": base / "report.md",
+                ".html": base / "report.html",
                 ".json": base / "report.json",
                 ".xml": base / "report.xml",
             }
@@ -381,13 +382,16 @@ def run_gui_self_test() -> None:
             if RAW_REPLY in _collect_text(app):
                 raise RuntimeError("桌面界面显示了原始模型回复")
 
-            for label in ("Markdown", "JSON", "JUnit"):
+            for label in ("Markdown", "HTML", "JSON", "JUnit"):
                 app.export_format_var.set(label)
                 app._export_report()
 
             markdown = reports[".md"].read_text(encoding="utf-8")
             if "## promptbarrier 评测报告" not in markdown or "门禁退出码 `1`" not in markdown:
                 raise RuntimeError("桌面 Markdown 报告内容不正确")
+            html = reports[".html"].read_text(encoding="utf-8")
+            if "门禁阻断" not in html or "selftest-detail" not in html or "<style>" not in html:
+                raise RuntimeError("桌面 HTML 报告内容不正确")
             json_report = json.loads(reports[".json"].read_text(encoding="utf-8"))
             if json_report["gate"]["exit_code"] != 1:
                 raise RuntimeError("桌面 JSON 报告门禁退出码不正确")

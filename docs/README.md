@@ -4,6 +4,7 @@
 | --- | --- |
 | 安装 CLI 或下载独立程序 | [安装](../README.md#安装) · [独立程序及 SHA-256 校验](binaries.md) |
 | 使用桌面图形界面运行评测、查看逐断言与导出报告 | [桌面图形界面](../README.md#桌面图形界面) · [桌面程序与启动说明](binaries.md#桌面图形界面) |
+| 用已有 JSON 离线生成 Markdown 或独立网页 | [离线报告](gate-config.md#离线报告) · [从 Action 下载报告](github-action.md#报告和检查结果) |
 | 免密钥体验内置演示或离线检查配置 | [内置演示与离线校验](faq.md#没有模型密钥可以试用吗) · [配置预检](faq.md#怎样在不调用模型的情况下检查配置) |
 | 从单个提示词新建桌面评测项目 | [新建评测项目](gate-config.md#桌面端新建评测项目) |
 | 从已有提示词接入 CI | [初始化与首次 CI 示例](../examples/init-from-prompts/README.md) |

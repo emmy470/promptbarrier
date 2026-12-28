@@ -22,6 +22,16 @@ uv run --locked --python 3.11 python examples/support-summary/run_mock.py
 
 预期结果为 `通过 4 | 失败 0 | 错误 0`，进程退出码为 `0`。脚本启动本机回环 HTTP 端点，用固定合成回复运行同一套 CLI 评测。mock 无需模型密钥，token 用量为固定示例值，单价设为零。可追加 `--format json` 查看结构化报告。[固定合成回复](mock-replies.json)
 
+### 离线查看四条工单
+
+在仓库根目录执行以下命令。第一条命令运行一次本机模拟评测，第二条命令从保存的 JSON 生成独立网页。打开 `support.html` 即可展开四条工单并查看断言和门禁结果。[离线报告](../../docs/gate-config.md#离线报告)
+
+<!-- docexec: timeout 180 -->
+```shell
+uv run --locked --python 3.11 python examples/support-summary/run_mock.py --format json > support.json
+uv run --locked --python 3.11 promptbarrier report --input support.json --format html --output support.html
+```
+
 ## 真实模型
 
 配置以 DeepSeek 的 `deepseek-flash` 为例。将自备 API 密钥设为环境变量 `PROMPTBARRIER_SUPPORT_API_KEY`，然后在仓库根目录运行。使用其他 OpenAI 兼容服务时，按服务商修改 `base_url` 和 `model`。[DeepSeek API 接入文档](https://api-docs.deepseek.com/zh-cn/)

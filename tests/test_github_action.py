@@ -11,6 +11,9 @@ from promptbarrier.assertions import AssertionResult
 from promptbarrier.baseline.store import baseline_path, build_baseline, write_baseline
 from promptbarrier.config import load_config
 from promptbarrier.integrations import github_action
+from promptbarrier.report.html import render_html
+from promptbarrier.report.markdown import render_markdown_reports
+from promptbarrier.report.records import load_reports
 from promptbarrier.runner.evaluation import CaseResult
 from promptbarrier.runner.executor import ExecutionResult
 from promptbarrier.runner.providers import Completion
@@ -102,6 +105,12 @@ def test_action_writes_report_and_summary_before_enforcing_gate(
     report = summary.read_text(encoding="utf-8")
     assert counts in report and detail in report and f"门禁退出码 `{code}`" in report
     assert "SYNTHETIC-RAW-REPLY" not in report
+    source = Path(outputs["json-path"])
+    html = Path(outputs["html-path"]).read_text(encoding="utf-8")
+    assert "SYNTHETIC-RAW-REPLY" not in source.read_text(encoding="utf-8") + html
+    saved = load_reports(source)
+    assert render_html(saved) + "\n" == html and f"门禁退出码 {code}" in html
+    assert render_markdown_reports(saved) + "\n" == report
 
 
 @pytest.mark.parametrize(
@@ -130,7 +139,12 @@ def test_action_reports_invalid_inputs_without_requesting_endpoint(
 
     github_action.main()
 
-    assert read_outputs(output)["exit-code"] == "2"
+    outputs = read_outputs(output)
+    assert outputs["exit-code"] == "2"
+    saved = load_reports(Path(outputs["json-path"]))
+    html = Path(outputs["html-path"]).read_text(encoding="utf-8")
+    assert render_html(saved) + "\n" == html and "门禁退出码 2" in html
+    assert diagnostic in unescape(html)
     report = unescape(summary.read_text(encoding="utf-8"))
     assert "门禁退出码 `2`" in report and diagnostic in report
 

@@ -43,18 +43,18 @@ promptbarrier gui --config gate.yaml
 You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.8.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.9.0"
 ```
 
-GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel.[Download v0.8.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.8.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel. [Download v0.9.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.0) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.8.0`. Existing `gate.yaml` files and v1 baselines remain compatible.[GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.9.0`. Existing `gate.yaml` files and v1 baselines remain compatible. [GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## Desktop GUI
 
 Run `promptbarrier gui --config gate.yaml` in an environment with the CLI installed, or download the GUI archive for your platform from GitHub Releases. On Windows, extract the archive and double-click `promptbarrier-gui.exe`. On macOS, open `promptbarrier.app`. On Linux, run `./promptbarrier-gui`.
 
-The desktop application includes a key-free built-in demo that runs normal `4/4` → synthetic email leak `3/4` blocked (`invoice-resend` triggers `fail_on_critical_tag`) → recovered `4/4`, an offline configuration check covering YAML, assertions, source files, environment variables, and baselines, and a New Evaluation Project dialog (`Ctrl+N`) that builds and loads a v1 configuration from one `.md`, `.txt`, or `.prompt` file. You can also choose an existing configuration file, filter by endpoint and tag, and run evaluations in the background. The application shows the gate result, weighted pass rate, P95 latency, estimated cost, status distribution, case results, per-assertion details, baseline comparison, and gate diagnostics. Updating a baseline requires a non-empty reason and leaves the existing baseline untouched when configuration or execution errors occur. You can export the latest run as Markdown, JSON, or JUnit.
+The desktop application includes a key-free built-in demo that runs normal `4/4` → synthetic email leak `3/4` blocked (`invoice-resend` triggers `fail_on_critical_tag`) → recovered `4/4`, an offline configuration check covering YAML, assertions, source files, environment variables, and baselines, and a New Evaluation Project dialog (`Ctrl+N`) that builds and loads a v1 configuration from one `.md`, `.txt`, or `.prompt` file. You can also choose an existing configuration file, filter by endpoint and tag, and run evaluations in the background. The application shows the gate result, weighted pass rate, P95 latency, estimated cost, status distribution, case results, per-assertion details, baseline comparison, and gate diagnostics. Updating a baseline requires a non-empty reason and leaves the existing baseline untouched when configuration or execution errors occur. You can export the latest run as Markdown, HTML, JSON, or JUnit.
 
 The UI and exported reports never display raw model replies. The API key check only reports whether the environment variable required by each endpoint is set and never reads or shows its value. Startup failures are logged to `%LOCALAPPDATA%\promptbarrier\startup-error.log` on Windows and `$XDG_STATE_HOME/promptbarrier/startup-error.log` on Linux and macOS (falling back to `~/.local/state/promptbarrier/startup-error.log`).[Desktop downloads, checksums, and usage](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md#desktop-gui)
 
@@ -77,6 +77,17 @@ Before running a real endpoint or enabling CI, validate the configuration offlin
 promptbarrier validate --config gate.yaml
 promptbarrier validate --config gate.yaml --require-baseline --format json
 ```
+
+### Inspect a report offline
+
+Save a demo run and open `demo.html` in your browser. In the second scenario, select “仅看未通过用例” (only cases that did not pass). Expand `invoice-resend` to see the failing assertion, baseline changes, and gate diagnostics.
+
+```shell
+promptbarrier demo --format json > demo.json
+promptbarrier report --input demo.json --format html --output demo.html
+```
+
+For your own evaluations, use `run --save-last` to save the result to `.promptbarrier/last.json` in the working directory. From that directory, `promptbarrier report --last` prints Markdown and `promptbarrier report --last --format html -o report.html` creates a standalone page. Offline conversion reads only the saved JSON and exits with `0` on success. Use the original `run` exit code for CI. The report shows that same code. [Offline reports and saved data](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#离线报告)
 
 ### Generate a configuration from existing prompts
 
@@ -130,13 +141,14 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 | `promptbarrier validate --config gate.yaml` | Offline check of configuration, source files, environment-variable state, baseline, assertions, and pricing (`--require-baseline`, `--format text\|json`) |
 | `promptbarrier init --prompt-dir prompts --output gate.yaml` | Scan existing prompt files, list variables, and generate snapshot-based case skeletons |
 | `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | Generate case skeletons that reference prompt source files directly |
-| `promptbarrier run --config gate.yaml` | Run assertions and thresholds. Supports `--endpoint`, `--tag`, `--concurrency`, and `--format` |
+| `promptbarrier run --config gate.yaml` | Run assertions and thresholds. Supports `--endpoint`, `--tag`, `--concurrency`, `--format`, and `--save-last` |
+| `promptbarrier report --last` | Convert the last saved result or a JSON file selected with `--input FILE` to Markdown or standalone HTML |
 | `promptbarrier gui --config gate.yaml` | Open the desktop workbench to run evaluations, inspect assertions and baseline diffs, and export reports |
 | `promptbarrier baseline update --config gate.yaml --reason "description"` | Evaluate all cases and record a new baseline with an update reason |
 | `promptbarrier compare --base before.json --head after.json` | Produce an offline endpoint and case diff for two baselines |
 | `promptbarrier --help` | Show commands and options |
 
-Reports support terminal text, Markdown, JSON, and JUnit. Cases with multiple assertions include per-assertion results in these outputs and in the desktop application.[Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
+Reports support terminal text, Markdown, HTML, JSON, and JUnit. Cases with multiple assertions include per-assertion results in these outputs and in the desktop application. [Runs and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md)
 
 ## Configuration example
 
@@ -201,7 +213,7 @@ thresholds:
   fail_on_critical_tag: true
 ```
 
-Each endpoint and case is sampled independently under the shared concurrency limit. The aggregate status is `pass` when every sample passes, `flaky` when some pass, `fail` when none pass, and `error` with exit code `3` when any sample ends in an execution error. For example, when 2 of 3 samples pass, `min_sample_pass_rate: 0.67` accepts an ordinary `flaky` case while a `critical` case still blocks. Tokens and estimated cost accumulate across all samples, while endpoint P95 uses all sample latencies. Terminal, Markdown, JSON, JUnit, and GitHub Action reports show the sample count, passed samples, and failing-sample diagnostics. The default single-sample `gate.yaml` and v1 baselines remain compatible. [Repeated sampling and flaky gates](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
+Each endpoint and case is sampled independently under the shared concurrency limit. The aggregate status is `pass` when every sample passes, `flaky` when some pass, `fail` when none pass, and `error` with exit code `3` when any sample ends in an execution error. For example, when 2 of 3 samples pass, `min_sample_pass_rate: 0.67` accepts an ordinary `flaky` case while a `critical` case still blocks. Tokens and estimated cost accumulate across all samples, while endpoint P95 uses all sample latencies. Terminal, Markdown, HTML, JSON, JUnit, and GitHub Action reports show the sample count, passed samples, and failing-sample diagnostics. The default single-sample `gate.yaml` and v1 baselines remain compatible. [Repeated sampling and flaky gates](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
 
 ## Multiple assertions per case
 
@@ -223,7 +235,7 @@ cases:
         value: "@"
 ```
 
-Each assertion keeps its one-based number, type, `pass` / `fail` / `error` status, failure reason, and judge score. Terminal, Markdown, JSON, JUnit, and GitHub Action reports include per-assertion details. Single-assertion configs remain compatible with existing JSON fields and v1 baselines.[Multiple assertions and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#单用例多断言)
+Each assertion keeps its one-based number, type, `pass` / `fail` / `error` status, failure reason, and judge score. Terminal, Markdown, HTML, JSON, JUnit, and GitHub Action reports include per-assertion details. Single-assertion configs remain compatible with existing JSON fields and v1 baselines.[Multiple assertions and report formats](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#单用例多断言)
 
 ## CI integration
 
@@ -245,7 +257,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.8.0
+      - uses: emmy470/promptbarrier@v0.9.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -287,7 +299,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 ## Roadmap
 
 - [x] `gate.yaml`, OpenAI-compatible endpoints, deterministic assertions, and optional model judging
-- [x] Baseline comparisons, quality/cost/latency gates, and four report formats
+- [x] Baseline comparisons, quality/cost/latency gates, and five report formats
 - [x] GitHub Action with PR reports and standalone executables for four platforms
 - [x] Support-summary example and GitHub gate demonstration
 - [x] Multi-step agent evaluation, mock tools, and tool-sequence assertions
@@ -297,6 +309,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 - [x] Multiple assertions per case, `not_regex`, and per-assertion reports
 - [x] Desktop GUI and standalone GUI packages for Windows, Linux, and macOS
 - [x] Key-free built-in demo, offline configuration validation, and desktop project creation from one prompt file
+- [x] Offline Markdown and HTML from saved JSON, desktop HTML export, and three report files per Action run
 
 ## License, contributions, and documentation
 

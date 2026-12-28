@@ -195,10 +195,10 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
 
     if run("--version").strip() != f"promptbarrier {version}":
         raise RuntimeError("Executable version does not match pyproject.toml")
-    if "baseline" not in run("--help"):
-        raise RuntimeError("Executable help is missing the baseline command")
-    if "demo" not in run("--help") or "validate" not in run("--help"):
-        raise RuntimeError("Executable help is missing the demo or validate command")
+    help_text = run("--help")
+    for command in ("baseline", "demo", "validate", "report"):
+        if command not in help_text:
+            raise RuntimeError(f"Executable help is missing the {command} command")
 
     demo_report = json.loads(run("demo", "--format", "json"))
     if demo_report.get("synthetic") is not True or demo_report.get("summary") != {
@@ -276,9 +276,15 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
             if report["summary"] != {"pass": 2, "fail": 0, "error": 0}:
                 raise RuntimeError("Standalone run did not pass both example cases")
             blocking = True
-            report_text = run("run", "--format", "markdown", code=1)
+            report_text = run("run", "--format", "markdown", "--save-last", code=1)
             if "通过 1 · 失败 1 · 错误 0" not in report_text or "门禁退出码 `1`" not in report_text:
                 raise RuntimeError("Unexpected Markdown gate report")
+            if run("report", "--last", "--format", "md") != report_text:
+                raise RuntimeError("Offline Markdown differs from the blocked run")
+            run("report", "--last", "--format", "html", "--output", "blocked.html")
+            blocked = (scratch / "blocked.html").read_text(encoding="utf-8")
+            if "门禁退出码 1" not in blocked or "data:image/png;base64," not in blocked:
+                raise RuntimeError("Standalone HTML report is incomplete")
 
             endpoint_config = config["endpoints"][0]
             sampling_config = {
@@ -413,6 +419,9 @@ def smoke_test(binary: Path, version: str, scratch: Path) -> None:
             )
             if "### 逐断言结果" not in multi_markdown or "门禁退出码 `1`" not in multi_markdown:
                 raise RuntimeError("Standalone Markdown report omitted multi-assertion details")
+            multi_html = run("run", "--config", str(multi_path), "--format", "html", code=1)
+            if "断言 1 · not_regex" not in multi_html or "门禁退出码 1" not in multi_html:
+                raise RuntimeError("Standalone HTML report omitted multi-assertion details")
             multi_junit = fromstring(
                 run(
                     "run",

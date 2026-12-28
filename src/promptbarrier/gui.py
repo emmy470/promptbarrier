@@ -21,6 +21,7 @@ from typing import Literal, TypeVar
 from promptbarrier.baseline.diff import GateResult
 from promptbarrier.config import ConfigError, load_config
 from promptbarrier.demo import DemoRun, run_demo
+from promptbarrier.files import replace_text
 from promptbarrier.gui_dashboard import (
     GATE_STATUS_LABELS,
     NOT_RUN_COLOR,
@@ -66,6 +67,7 @@ ALL_ENDPOINTS = "全部端点"
 ALL_TAGS = "全部标签"
 EXPORT_FORMATS: dict[str, tuple[OutputFormat, str, str]] = {
     "Markdown": (OutputFormat.MARKDOWN, ".md", "promptbarrier-report.md"),
+    "HTML": (OutputFormat.HTML, ".html", "promptbarrier-report.html"),
     "JSON": (OutputFormat.JSON, ".json", "promptbarrier-report.json"),
     "JUnit": (OutputFormat.JUNIT, ".xml", "promptbarrier-report.xml"),
 }
@@ -1297,7 +1299,7 @@ class PromptBarrierApp:
             return
         try:
             report = self.controller.render_report(output_format)
-            Path(path).write_text(report, encoding="utf-8", newline="\n")
+            replace_text(Path(path), report)
         except (ConfigError, OSError) as exc:
             messagebox.showerror("导出失败", str(exc), parent=self.root)
             return

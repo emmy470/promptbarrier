@@ -312,7 +312,12 @@ def test_gui_workflow_filters_export_and_baseline(
     assert "当前：失败" in baseline_view
     assert "回复指纹：已变化" in baseline_view
 
-    for label, suffix in (("Markdown", ".md"), ("JSON", ".json"), ("JUnit", ".xml")):
+    for label, suffix in (
+        ("Markdown", ".md"),
+        ("HTML", ".html"),
+        ("JSON", ".json"),
+        ("JUnit", ".xml"),
+    ):
         target = tmp_path / f"report{suffix}"
         dialogs.save_path = str(target)
         app.export_format_var.set(label)
@@ -320,6 +325,8 @@ def test_gui_workflow_filters_export_and_baseline(
         assert target.is_file()
         assert f"已导出 {label} 报告" in app.status_var.get()
         assert "BAD" not in target.read_text(encoding="utf-8")
+    html = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert "门禁退出码 1" in html and "回复指纹已变化" in html
     assert any("导出完成" in item for item in dialogs.infos)
 
     dialogs.save_path = ""

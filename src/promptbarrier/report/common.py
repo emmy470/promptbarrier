@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 
 from promptbarrier.baseline.diff import EndpointDiff, EndpointMetrics, GateIssue, GateResult
 from promptbarrier.runner.evaluation import AssertionOutcome, CaseResult, SampleResult
@@ -11,8 +11,12 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def summarize(results: Sequence[CaseResult]) -> dict[str, int]:
-    counts: Counter[str] = Counter(result.status for result in results)
-    if is_sampled(results) or counts["flaky"]:
+    return status_counts((result.status for result in results), sampled=is_sampled(results))
+
+
+def status_counts(statuses: Iterable[str], *, sampled: bool) -> dict[str, int]:
+    counts = Counter(statuses)
+    if sampled or counts["flaky"]:
         return {
             "pass": counts["pass"],
             "flaky": counts["flaky"],

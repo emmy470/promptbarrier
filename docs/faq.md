@@ -53,7 +53,7 @@ promptbarrier init --file-references --prompt-dir prompts --output gate.yaml
 
 可以。`cases[].assert` 接受单个断言对象或非空断言列表。列表中的断言按配置顺序全部执行，全部通过才判定通过；列表只支持 `expect: pass`，同一用例最多配置一个 `llm_judge`。新增 `not_regex` 文本断言，回复命中禁止的正则表达式时失败；空正则表达式命中任意位置，因此总是失败。[多断言配置](gate-config.md#单用例多断言)
 
-多条断言失败时，用例说明按配置顺序汇总为 `断言 N（类型）：原因`。JSON 报告中，单样本逐断言结果位于 `results[].assertions`，多样本位于 `results[].samples[].assertions`，每项包含 `number`、`type`、`status`、`score`、`reason` 和 `error_kind`。终端、Markdown、JUnit 与 GitHub Action 报告同步展示逐断言结果。部分断言发生配置或评审错误时，配置错误优先返回退出码 `2`，其他执行错误返回 `3`，其他已执行断言的结果仍会保留。
+多条断言失败时，用例说明按配置顺序汇总为 `断言 N（类型）：原因`。JSON 报告中，单样本逐断言结果位于 `results[].assertions`，多样本位于 `results[].samples[].assertions`，每项包含 `number`、`type`、`status`、`score`、`reason` 和 `error_kind`。终端、Markdown、HTML、JUnit 与 GitHub Action 报告同步展示逐断言结果。部分断言发生配置或评审错误时，配置错误优先返回退出码 `2`，其他执行错误返回 `3`，其他已执行断言的结果仍会保留。
 
 ## 为什么费用显示为未知
 
@@ -79,7 +79,7 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 
 ## 桌面图形界面怎么使用
 
-安装 CLI 后运行 `promptbarrier gui --config gate.yaml`，或从 Release 下载对应平台的 GUI 归档。界面可点击「运行示例」免密钥体验正常、阻断与恢复三个场景，点击「检查配置」离线检查配置、环境变量与基线，点击「新建评测项目…」从单个提示词文件生成并载入 v1 配置，也可选择已有配置文件、按端点和标签筛选并后台运行评测。界面展示门禁状态、加权通过率、P95 延迟、费用、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、JSON 或 JUnit。[桌面程序下载与运行](binaries.md#桌面图形界面)
+安装 CLI 后运行 `promptbarrier gui --config gate.yaml`，或从 Release 下载对应平台的 GUI 归档。界面可点击「运行示例」免密钥体验正常、阻断与恢复三个场景，点击「检查配置」离线检查配置、环境变量与基线，点击「新建评测项目…」从单个提示词文件生成并载入 v1 配置，也可选择已有配置文件、按端点和标签筛选并后台运行评测。界面展示门禁状态、加权通过率、P95 延迟、费用、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、HTML、JSON 或 JUnit。[桌面程序下载与运行](binaries.md#桌面图形界面)
 
 ## 没有模型密钥可以试用吗
 
@@ -93,9 +93,13 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 
 在桌面界面点击「新建评测项目…」或按 `Ctrl+N`，选择 `.md`、`.txt` 或 `.prompt` 提示词文件，程序会自动识别简单 `{{ variable }}` 变量。填写端点 `base_url`、`model`、可选的 `api_key_env`（仅环境变量名）、变量测试值和 `contains` 预期文本后，程序先做结构预检再另存为 v1 配置，提示词保存为内联快照。已有输出文件不会被覆盖；密钥环境变量尚未设置时仍可保存配置，创建完成后主窗口自动载入并刷新端点与标签选项。首次评测确认结果后，再点击「更新基线…」填写原因并写入基线。
 
+## 怎样复查一次已阻断的评测
+
+用 `promptbarrier run --save-last` 运行后，在相同工作目录执行 `promptbarrier report --last --format html -o blocked.html`。已有桌面导出的 JSON 或 Action 的 `report.json` 时，改用 `promptbarrier report --input report.json --format html -o blocked.html`。打开网页即可查看门禁诊断和失败断言。转换成功返回 `0`，原来的阻断退出码 `1` 显示在报告里。[离线报告](gate-config.md#离线报告)
+
 ## 图形界面会显示原始模型回复吗
 
-不会。界面只展示状态、通过率、延迟、费用、断言类型与失败原因、评审得分、回复指纹是否变化和基线对比等评测信息，不展示原始模型回复；导出的 Markdown、JSON 和 JUnit 报告同样不包含原始回复。密钥检查只显示端点所需环境变量是否已设置，不读取或展示密钥值。
+不会。界面只展示状态、通过率、延迟、费用、断言类型与失败原因、评审得分、回复指纹是否变化和基线对比等评测信息，不展示原始模型回复；导出的 Markdown、HTML、JSON 和 JUnit 报告同样不包含原始回复。密钥检查只显示端点所需环境变量是否已设置，不读取或展示密钥值。
 
 ## 图形界面启动失败怎么排查
 

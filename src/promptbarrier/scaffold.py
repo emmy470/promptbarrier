@@ -3,13 +3,13 @@
 import re
 import stat
 from collections.abc import Mapping
-from contextlib import suppress
 from pathlib import Path
 
 import yaml
 from yaml.nodes import ScalarNode
 
 from promptbarrier.config import ConfigError
+from promptbarrier.files import write_new_text
 from promptbarrier.prompt_files import PROMPT_SUFFIXES
 
 _VARIABLE = re.compile(r"(?<![\\{])\{\{[ \t]*([a-zA-Z_][a-zA-Z0-9_]*)[ \t]*\}\}(?!\})")
@@ -194,17 +194,4 @@ def write_new_config(
     existence_hint: str = "请选择其他路径",
 ) -> None:
     """Create a new UTF-8 YAML file without overwriting an existing file."""
-    try:
-        stream = output.open("x", encoding="utf-8", newline="\n")
-    except FileExistsError:
-        raise ConfigError(f"输出文件 {output} 已存在，{existence_hint}") from None
-    except (OSError, ValueError):
-        raise ConfigError(f"无法创建配置文件 {output}") from None
-
-    try:
-        with stream:
-            stream.write(payload)
-    except (OSError, UnicodeError):
-        with suppress(OSError):
-            output.unlink()
-        raise ConfigError(f"无法写入配置文件 {output}") from None
+    write_new_text(output, payload, kind="配置", existence_hint=existence_hint)
