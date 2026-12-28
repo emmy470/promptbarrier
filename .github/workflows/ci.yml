@@ -266,7 +266,7 @@ jobs:
 
       - name: Run the published PromptBarrier Action
         id: prompt_gate
-        uses: emmy470/promptbarrier@v0.8.0
+        uses: emmy470/promptbarrier@v0.9.0
         env:
           NO_PROXY: 127.0.0.1
         with:
@@ -278,9 +278,14 @@ jobs:
         env:
           EXIT_CODE: ${{ steps.prompt_gate.outputs.exit-code }}
           REPORT_PATH: ${{ steps.prompt_gate.outputs.report-path }}
+          JSON_PATH: ${{ steps.prompt_gate.outputs.json-path }}
+          HTML_PATH: ${{ steps.prompt_gate.outputs.html-path }}
         run: |
           test "$EXIT_CODE" = 0
           grep -Fq '通过 4 · 失败 0 · 错误 0' "$REPORT_PATH"
+          grep -Fq '门禁退出码 0' "$HTML_PATH"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" report --input "$JSON_PATH" --format md | cmp - "$REPORT_PATH"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" report --input "$JSON_PATH" --format html | cmp - "$HTML_PATH"
 
       - name: Prepare a blocking prompt regression
         env:
@@ -307,7 +312,7 @@ jobs:
       - name: Prove the published PromptBarrier Action blocks a regression
         id: prompt_gate_block
         continue-on-error: true
-        uses: emmy470/promptbarrier@v0.8.0
+        uses: emmy470/promptbarrier@v0.9.0
         env:
           NO_PROXY: 127.0.0.1
         with:
@@ -319,7 +324,12 @@ jobs:
         env:
           EXIT_CODE: ${{ steps.prompt_gate_block.outputs.exit-code }}
           REPORT_PATH: ${{ steps.prompt_gate_block.outputs.report-path }}
+          JSON_PATH: ${{ steps.prompt_gate_block.outputs.json-path }}
+          HTML_PATH: ${{ steps.prompt_gate_block.outputs.html-path }}
         run: |
           test "$EXIT_CODE" = 1
           grep -Fq '通过 3 · 失败 1 · 错误 0' "$REPORT_PATH"
           grep -Fq '门禁退出码 `1`' "$REPORT_PATH"
+          grep -Fq '门禁退出码 1' "$HTML_PATH"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" report --input "$JSON_PATH" --format md | cmp - "$REPORT_PATH"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" report --input "$JSON_PATH" --format html | cmp - "$HTML_PATH"
