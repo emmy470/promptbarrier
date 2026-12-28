@@ -1,4 +1,5 @@
 import asyncio
+from enum import StrEnum
 from importlib.metadata import version as installed_version
 from pathlib import Path
 from typing import Annotated
@@ -21,9 +22,18 @@ from promptbarrier.demo import (
     render_demo_text,
     run_demo,
 )
+from promptbarrier.files import write_new_text
 from promptbarrier.models import Baseline, GateConfig
 from promptbarrier.report import OutputFormat, render_results
 from promptbarrier.report.console import print_console
+from promptbarrier.report.html import render_html
+from promptbarrier.report.markdown import render_markdown_reports
+from promptbarrier.report.records import (
+    LAST_REPORT,
+    check_last_path,
+    load_reports,
+    save_last_report,
+)
 from promptbarrier.runner.evaluation import CaseResult, evaluate, evaluation_error_code
 from promptbarrier.scaffold import init_config
 from promptbarrier.validation import (
@@ -40,6 +50,12 @@ app = typer.Typer(
 )
 baseline_app = typer.Typer(help="管理评测基线。", no_args_is_help=True)
 app.add_typer(baseline_app, name="baseline")
+
+
+class ReportFormat(StrEnum):
+    MD = "md"
+    MARKDOWN = "markdown"
+    HTML = "html"
 
 
 @app.callback(invoke_without_command=True)
@@ -89,7 +105,7 @@ def demo(
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from None
     if output_format is DemoFormat.JSON:
-        typer.echo(render_demo_json(result))
+        typer.echo(render_demo_json(result).encode("utf-8"))
     else:
         typer.echo(render_demo_text(result), nl=False)
 
@@ -130,11 +146,17 @@ def run(
     output_format: Annotated[
         OutputFormat, typer.Option("--format", help="输出结果格式。")
     ] = OutputFormat.TEXT,
+    save_last: Annotated[
+        bool, typer.Option("--save-last", help="保存 JSON 到当前目录的 .promptbarrier/last.json。")
+    ] = False,
 ) -> None:
     """运行端点评测，比较基线并检查门禁阈值。"""
     try:
         settings = load_config(config)
-        baseline = load_baseline(baseline_path(config, settings))
+        source = baseline_path(config, settings)
+        baseline = load_baseline(source)
+        if save_last:
+            check_last_path(config, source)
         if concurrency is not None:
             defaults = settings.defaults.model_copy(update={"concurrency": concurrency})
             settings = settings.model_copy(update={"defaults": defaults})
@@ -144,12 +166,60 @@ def run(
         typer.echo(str(exc), err=True)
         raise typer.Exit(2) from None
 
+    snapshot = None
     if output_format == OutputFormat.TEXT:
         print_console(results, gate=gate)
     else:
-        typer.echo(render_results(results, output_format, gate=gate))
+        report_text = render_results(results, output_format, gate=gate)
+        if output_format == OutputFormat.JSON:
+            snapshot = report_text
+        typer.echo(
+            report_text.encode("utf-8") if output_format == OutputFormat.HTML else report_text
+        )
+    if save_last:
+        try:
+            save_last_report(snapshot or render_results(results, OutputFormat.JSON, gate=gate))
+        except ConfigError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(2) from None
     if gate.exit_code:
         raise typer.Exit(gate.exit_code)
+
+
+@app.command()
+def report(
+    source: Annotated[
+        Path | None, typer.Option("--input", help="读取评测或内置演示的 JSON 文件。")
+    ] = None,
+    last: Annotated[
+        bool, typer.Option("--last", help="读取当前目录的 .promptbarrier/last.json（默认）。")
+    ] = False,
+    output_format: Annotated[
+        ReportFormat, typer.Option("--format", help="输出 Markdown 或独立 HTML。")
+    ] = ReportFormat.MD,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="新建 UTF-8 报告文件，默认写入标准输出。")
+    ] = None,
+) -> None:
+    """离线生成报告，保留原门禁结论。转换成功返回 0，输入或写入错误返回 2。"""
+    try:
+        if last and source is not None:
+            raise ConfigError("--input 和 --last 只能指定一个")
+        reports = load_reports(source or LAST_REPORT)
+        text = (
+            render_html(reports)
+            if output_format == ReportFormat.HTML
+            else render_markdown_reports(reports)
+        )
+        if output is None:
+            typer.echo(text.encode("utf-8"))
+        else:
+            write_new_text(
+                output, text + "\n", kind="报告", existence_hint="请用 --output 指定其他路径"
+            )
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from None
 
 
 @app.command()

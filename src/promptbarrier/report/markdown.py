@@ -3,13 +3,8 @@
 from collections.abc import Iterable, Iterator, Sequence
 
 from promptbarrier.baseline.diff import GateResult
-from promptbarrier.report.common import (
-    count_line,
-    endpoint_rows,
-    has_multiple_assertions,
-    is_sampled,
-    single_line,
-)
+from promptbarrier.report.common import count_line, endpoint_rows, single_line
+from promptbarrier.report.records import CaseRecord, DemoScenarioReport, Report
 from promptbarrier.runner.evaluation import CaseResult
 
 # Keep dynamic values as text inside table cells.
@@ -19,7 +14,19 @@ _CELL_ESCAPE = str.maketrans({char: f"&#{ord(char)};" for char in "\\`*_[]<>|&~@
 def render_markdown(
     results: Sequence[CaseResult], summary: dict[str, int], gate: GateResult | None
 ) -> str:
-    lines = ["## promptbarrier 评测报告", "", count_line(summary).replace(" | ", " · ")]
+    return render_markdown_reports([Report.from_results(results, summary, gate)])
+
+
+def render_markdown_reports(reports: Sequence[Report]) -> str:
+    return "\n\n".join(_report(item) for item in reports)
+
+
+def _report(report: Report) -> str:
+    title = "promptbarrier 评测报告"
+    if isinstance(report, DemoScenarioReport):
+        title = f"promptbarrier 合成演示 · {_cell(report.title)}"
+    lines = [f"## {title}", "", count_line(report.summary).replace(" | ", " · ")]
+    gate = report.gate
     if gate is not None:
         lines.extend(("", f"门禁退出码 `{gate.exit_code}`"))
         if gate.endpoints:
@@ -34,48 +41,32 @@ def render_markdown(
                 )
             )
     lines.extend(("", "### 用例结果", ""))
-    if is_sampled(results):
-        lines.extend(
-            _table(
-                ("端点", "用例", "状态", "通过样本", "耗时（ms，均值）", "说明"),
+    sampled = report.sampled
+    columns = ("通过样本", "耗时（ms，均值）") if sampled else ("耗时（ms）",)
+    lines.extend(
+        _table(
+            ("端点", "用例", "状态", *columns, "说明"),
+            (
                 (
-                    (
-                        _cell(result.execution.endpoint_name),
-                        _cell(result.execution.case_id),
-                        result.status.upper(),
-                        f"{result.passed_samples}/{result.total_samples}",
-                        f"{result.latency_ms:g}",
-                        _cell(result.reason or "—"),
-                    )
-                    for result in results
-                ),
-            )
+                    _cell(case.endpoint),
+                    _cell(case.case_id),
+                    case.status.upper(),
+                    *((case.sample_fraction,) if sampled else ()),
+                    f"{case.latency_ms:g}",
+                    _cell(case.reason or "—"),
+                )
+                for case in report.results
+            ),
         )
-    else:
-        lines.extend(
-            _table(
-                ("端点", "用例", "状态", "耗时（ms）", "说明"),
-                (
-                    (
-                        _cell(result.execution.endpoint_name),
-                        _cell(result.execution.case_id),
-                        result.status.upper(),
-                        f"{result.execution.latency_ms:g}",
-                        _cell(result.reason or "—"),
-                    )
-                    for result in results
-                ),
-            )
-        )
-    if has_multiple_assertions(results):
-        sampled = is_sampled(results)
+    )
+    if any(len(item.assertions) > 1 for case in report.results for item in case.observations):
         headings = (
             ("端点", "用例", "样本", "断言", "类型", "状态", "得分", "说明")
             if sampled
             else ("端点", "用例", "断言", "类型", "状态", "得分", "说明")
         )
         lines.extend(("", "### 逐断言结果", ""))
-        lines.extend(_table(headings, _assertion_rows(results, sampled=sampled)))
+        lines.extend(_table(headings, _assertion_rows(report.results, sampled=sampled)))
     if gate is not None and gate.issues:
         lines.extend(("", "### 门禁诊断", ""))
         lines.extend(
@@ -96,17 +87,17 @@ def render_markdown(
     return "\n".join(lines)
 
 
-def _assertion_rows(results: Sequence[CaseResult], *, sampled: bool) -> Iterator[tuple[str, ...]]:
+def _assertion_rows(results: Sequence[CaseRecord], *, sampled: bool) -> Iterator[tuple[str, ...]]:
     for result in results:
-        for sample_index, sample in enumerate(result.samples, start=1):
-            prefix = [_cell(result.execution.endpoint_name), _cell(result.execution.case_id)]
+        for sample_index, sample in enumerate(result.observations, start=1):
+            prefix = [_cell(result.endpoint), _cell(result.case_id)]
             if sampled:
-                prefix.append(f"{sample_index}/{result.total_samples}")
-            if sample.assertion_results:
-                for outcome in sample.assertion_results:
+                prefix.append(f"{sample_index}/{len(result.observations)}")
+            if sample.assertions:
+                for outcome in sample.assertions:
                     status = outcome.status.upper()
-                    if outcome.error is not None:
-                        status += f"（{outcome.error.kind}）"
+                    if outcome.error_kind is not None:
+                        status += f"（{outcome.error_kind}）"
                     score = f"{outcome.score:g}" if outcome.score is not None else "—"
                     yield (
                         *prefix,

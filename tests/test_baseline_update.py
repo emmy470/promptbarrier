@@ -1,4 +1,5 @@
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -233,7 +234,7 @@ def test_update_keeps_original_baseline_when_replacement_fails(
         assert source.parent == destination.parent == target.parent
         raise PermissionError("synthetic write error")
 
-    monkeypatch.setattr(store.os, "replace", deny_replace)
+    monkeypatch.setattr(os, "replace", deny_replace)
     result = update(config_path, "--reason", "测试原子替换失败")
 
     assert result.exit_code == 2 and "无法写入基线文件" in result.stderr

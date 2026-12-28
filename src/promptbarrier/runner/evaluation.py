@@ -29,7 +29,7 @@ from promptbarrier.runner.executor import (
 )
 from promptbarrier.runner.llm_judge import evaluate_judge, judge_input
 from promptbarrier.runner.providers import ProviderResponseError
-from promptbarrier.sampling import CaseStatus, effective_samples
+from promptbarrier.sampling import CaseStatus, effective_samples, sampled_status
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,14 +157,7 @@ class CaseResult:
         if self.total_samples == 1:
             sample_status = self.samples[0].status
             return sample_status
-        if any(sample.error is not None for sample in self.samples):
-            return "error"
-        passed = self.passed_samples
-        if passed == self.total_samples:
-            return "pass"
-        if passed == 0:
-            return "fail"
-        return "flaky"
+        return sampled_status([sample.status for sample in self.samples])
 
     @property
     def reason(self) -> str | None:

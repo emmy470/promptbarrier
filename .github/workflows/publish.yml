@@ -51,8 +51,14 @@ jobs:
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" demo --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" validate --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" run --help
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" report --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" gui --help
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" demo --format json > "$RUNNER_TEMP/promptbarrier-demo.json"
+          "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" report \
+            --input "$RUNNER_TEMP/promptbarrier-demo.json" --format html \
+            --output "$RUNNER_TEMP/promptbarrier-demo.html"
+          grep -Fq '门禁退出码 1' "$RUNNER_TEMP/promptbarrier-demo.html"
+          grep -Fq 'data:image/png;base64,' "$RUNNER_TEMP/promptbarrier-demo.html"
           "$RUNNER_TEMP/promptbarrier-wheel/bin/python" - <<'PY'
           import json
           import os
@@ -68,6 +74,7 @@ jobs:
           package = files("promptbarrier.demo")
           assert (package / "support-summary.yaml").is_file()
           assert (package / "mock-replies.json").is_file()
+          assert (files("promptbarrier.report") / "report.css").is_file()
           PY
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" validate --config examples/gate.yaml
           xvfb-run -a "$RUNNER_TEMP/promptbarrier-wheel/bin/python" -m promptbarrier.desktop --check-runtime

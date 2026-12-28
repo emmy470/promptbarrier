@@ -1,11 +1,22 @@
 """Shared rules for repeated sampling and aggregate case acceptance."""
 
+from collections.abc import Sequence
 from fractions import Fraction
 from typing import Literal
 
 from promptbarrier.models import BaselineCase, Case, Defaults, Thresholds
 
 CaseStatus = Literal["pass", "fail", "flaky", "error"]
+
+
+def sampled_status(statuses: Sequence[CaseStatus]) -> CaseStatus:
+    """Summarize evaluated samples independently of the gate's acceptance threshold."""
+    if "error" in statuses:
+        return "error"
+    passed = statuses.count("pass")
+    if passed == len(statuses):
+        return "pass"
+    return "flaky" if passed else "fail"
 
 
 def effective_samples(defaults: Defaults, case: Case) -> int:

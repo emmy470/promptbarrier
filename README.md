@@ -41,18 +41,18 @@ promptbarrier gui --config gate.yaml
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.8.0"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.9.0"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序与桌面图形界面。[下载 v0.8.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.8.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序与桌面图形界面。[下载 v0.9.0](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.0) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.8.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.9.0`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 桌面图形界面
 
 在已安装 CLI 的环境中运行 `promptbarrier gui --config gate.yaml`，或从 GitHub Release 下载对应平台的 GUI 归档。Windows 解压后双击 `promptbarrier-gui.exe`，macOS 打开 `promptbarrier.app`，Linux 运行 `./promptbarrier-gui`。
 
-桌面界面支持「运行示例」免密钥体验正常 `4/4` → 合成邮箱泄露 `3/4` 阻断（`invoice-resend` 触发 `fail_on_critical_tag`）→ 恢复 `4/4`，支持「检查配置」离线检查 YAML、断言、源文件、环境变量与基线，也支持「新建评测项目…」（`Ctrl+N`）从单个 `.md`、`.txt` 或 `.prompt` 提示词生成并载入 v1 配置。也可选择已有配置文件、按端点和标签筛选、后台运行评测，并展示门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、JSON 或 JUnit。
+桌面界面支持「运行示例」免密钥体验正常 `4/4` → 合成邮箱泄露 `3/4` 阻断（`invoice-resend` 触发 `fail_on_critical_tag`）→ 恢复 `4/4`，支持「检查配置」离线检查 YAML、断言、源文件、环境变量与基线，也支持「新建评测项目…」（`Ctrl+N`）从单个 `.md`、`.txt` 或 `.prompt` 提示词生成并载入 v1 配置。也可选择已有配置文件、按端点和标签筛选、后台运行评测，并展示门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、HTML、JSON 或 JUnit。
 
 界面和导出报告均不显示原始模型回复。密钥检查只提示端点所需环境变量是否已设置，不读取或展示密钥值。启动失败时的诊断日志位置：Windows 为 `%LOCALAPPDATA%\promptbarrier\startup-error.log`，Linux 与 macOS 为 `$XDG_STATE_HOME/promptbarrier/startup-error.log`（未设置时为 `~/.local/state/promptbarrier/startup-error.log`）。[桌面程序下载、校验与运行说明](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md#桌面图形界面)
 
@@ -75,6 +75,17 @@ promptbarrier demo --format json
 promptbarrier validate --config gate.yaml
 promptbarrier validate --config gate.yaml --require-baseline --format json
 ```
+
+### 离线查看评测报告
+
+保存一次演示，用浏览器打开 `demo.html`。切到第二个场景，勾选「仅看未通过用例」，展开 `invoice-resend` 即可查看失败断言、基线差值和门禁诊断。
+
+```shell
+promptbarrier demo --format json > demo.json
+promptbarrier report --input demo.json --format html --output demo.html
+```
+
+运行自己的评测时，加 `--save-last` 将结果写入当前目录的 `.promptbarrier/last.json`。之后可在同一目录用 `promptbarrier report --last` 输出 Markdown，或用 `promptbarrier report --last --format html -o report.html` 新建独立网页。离线转换只读取已保存的结果，成功返回 `0`。门禁退出码以 `run` 和报告中的记录为准。[离线报告与数据范围](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#离线报告)
 
 ### 从已有提示词生成配置
 
@@ -128,13 +139,14 @@ uv run --locked --python 3.11 python examples/agent-tools/run_mock.py
 | `promptbarrier validate --config gate.yaml` | 离线检查配置、源文件、环境变量状态、基线、断言与费用单价（支持 `--require-baseline`、`--format text\|json`） |
 | `promptbarrier init --prompt-dir prompts --output gate.yaml` | 扫描已有提示词文件，列出变量并生成快照用例骨架 |
 | `promptbarrier init --file-references --prompt-dir prompts --output gate.yaml` | 生成直接引用提示词源文件的用例骨架 |
-| `promptbarrier run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency` 和 `--format` |
+| `promptbarrier run --config gate.yaml` | 运行断言并检查门槛。支持 `--endpoint`、`--tag`、`--concurrency`、`--format` 和 `--save-last` |
+| `promptbarrier report --last` | 将最近保存的结果或 `--input FILE` 指定的 JSON 转为 Markdown 或独立 HTML |
 | `promptbarrier gui --config gate.yaml` | 打开桌面图形界面，运行评测、查看逐断言与基线对比并导出报告 |
 | `promptbarrier baseline update --config gate.yaml --reason "说明"` | 全量评测并记录基线和更新原因 |
 | `promptbarrier compare --base before.json --head after.json` | 离线输出两份基线的端点和用例差异 |
 | `promptbarrier --help` | 查看命令与参数 |
 
-报告支持终端文本、Markdown、JSON 和 JUnit；多断言用例会在这些输出和桌面界面中列出逐断言结果。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
+报告支持终端文本、Markdown、HTML、JSON 和 JUnit；多断言用例会在这些输出和桌面界面中列出逐断言结果。[运行与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#运行)
 
 ## 配置示例
 
@@ -199,7 +211,7 @@ thresholds:
   fail_on_critical_tag: true
 ```
 
-每条端点与用例独立采样并共用并发上限。全部样本通过为 `pass`，部分通过为 `flaky`，全部断言失败为 `fail`，任一样本最终执行失败返回退出码 `3`。例如 3 次采样中 2 次通过时，`min_sample_pass_rate: 0.67` 放行普通 `flaky` 用例，但 `critical` 用例仍会阻断。token 与估算费用累计全部样本，端点 P95 使用全部样本延迟。终端、Markdown、JSON、JUnit 和 GitHub Action 报告均列出采样数、通过样本和失败样本诊断。默认单样本的 `gate.yaml` 与 v1 基线保持兼容。[重复采样与 flaky 门禁](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
+每条端点与用例独立采样并共用并发上限。全部样本通过为 `pass`，部分通过为 `flaky`，全部断言失败为 `fail`，任一样本最终执行失败返回退出码 `3`。例如 3 次采样中 2 次通过时，`min_sample_pass_rate: 0.67` 放行普通 `flaky` 用例，但 `critical` 用例仍会阻断。token 与估算费用累计全部样本，端点 P95 使用全部样本延迟。终端、Markdown、HTML、JSON、JUnit 和 GitHub Action 报告均列出采样数、通过样本和失败样本诊断。默认单样本的 `gate.yaml` 与 v1 基线保持兼容。[重复采样与 flaky 门禁](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#重复采样与-flaky-门禁)
 
 ## 单用例多断言
 
@@ -221,7 +233,7 @@ cases:
         value: "@"
 ```
 
-每个断言保留从 `1` 开始的编号、类型、`pass` / `fail` / `error` 状态、失败原因与评审得分。终端、Markdown、JSON、JUnit 和 GitHub Action 报告均展示逐断言结果；单个断言对象继续兼容旧配置、JSON 字段和 v1 基线。[多断言与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#单用例多断言)
+每个断言保留从 `1` 开始的编号、类型、`pass` / `fail` / `error` 状态、失败原因与评审得分。终端、Markdown、HTML、JSON、JUnit 和 GitHub Action 报告均展示逐断言结果；单个断言对象继续兼容旧配置、JSON 字段和 v1 基线。[多断言与报告格式](https://github.com/emmy470/promptbarrier/blob/main/docs/gate-config.md#单用例多断言)
 
 ## CI 集成
 
@@ -243,7 +255,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.8.0
+      - uses: emmy470/promptbarrier@v0.9.0
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -285,7 +297,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 ## 路线图
 
 - [x] `gate.yaml`、OpenAI 兼容端点、确定性断言和可选的模型评审
-- [x] 基线对比、质量／费用／延迟门禁和四种报告格式
+- [x] 基线对比、质量／费用／延迟门禁和五种报告格式
 - [x] GitHub Action 与 PR 报告、四平台独立程序
 - [x] 客服摘要示例和 GitHub 门禁演示
 - [x] Agent 多步流程评测、mock 工具与工具调用序列断言
@@ -295,6 +307,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] 单用例多断言、`not_regex` 与逐断言报告
 - [x] 桌面图形界面与 Windows、Linux、macOS 独立 GUI 发行包
 - [x] 内置免密钥演示、离线配置预检与桌面端从单个提示词新建评测项目
+- [x] 从评测 JSON 离线生成 Markdown 和 HTML、桌面导出 HTML、Action 同时提供三种报告
 
 ## 许可、贡献与中文文档
 

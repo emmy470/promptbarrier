@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from codecs import BOM_UTF8
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +15,6 @@ import pytest
 import yaml
 
 from promptbarrier.assertions import AssertionResult
-from promptbarrier.baseline import store
 from promptbarrier.baseline.store import (
     BaselineError,
     build_baseline,
@@ -369,7 +369,7 @@ def test_write_failure_preserves_existing_baseline_and_cleans_staging_file(
         assert destination.read_bytes() == original
         raise PermissionError("synthetic replace failure")
 
-    monkeypatch.setattr(store.os, step, fail_fsync if step == "fsync" else fail_replace)
+    monkeypatch.setattr(os, step, fail_fsync if step == "fsync" else fail_replace)
     with pytest.raises(BaselineError, match="无法写入"):
         write_baseline(path, updated)
 
@@ -387,7 +387,7 @@ def test_parallel_writers_stage_independently(
         baseline.model_copy(update={"created_at": CREATED_AT + timedelta(seconds=i)})
         for i in (1, 2)
     ]
-    replace_file = store.os.replace
+    replace_file = os.replace
     barrier = Barrier(2)
     lock = Lock()
     staged_paths: list[Path] = []
@@ -399,7 +399,7 @@ def test_parallel_writers_stage_independently(
         with lock:
             replace_file(staged, destination)
 
-    monkeypatch.setattr(store.os, "replace", replace_after_both_writes)
+    monkeypatch.setattr(os, "replace", replace_after_both_writes)
     with ThreadPoolExecutor(max_workers=2) as executor:
         jobs = [executor.submit(write_baseline, path, snapshot) for snapshot in updated]
         for job in jobs:

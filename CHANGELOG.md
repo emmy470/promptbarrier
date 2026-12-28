@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.9.0
+
+- 新增离线报告。`promptbarrier report --input demo.json --format html -o demo.html` 可把 `demo --format json` 的三个场景做成一份独立网页。支持读取 v0.8.0 和 v0.9.0 的评测 JSON、桌面导出和 Action 结果，也可用 `--format md` 输出 Markdown。
+- `run --save-last` 可选保存最近一次评测，在同一目录运行 `promptbarrier report --last` 即可复查。转换成功返回 `0`，报告保留原门禁退出码。离线转换只读取本地结果。
+- 新增 `run --format html` 和桌面 HTML 导出。报告内嵌样式与图标，可筛选未通过用例，查看门禁诊断、端点指标、基线变化、逐样本和逐断言明细。
+- GitHub Action 一次评测生成完整 Markdown、JSON 和 HTML，通过 `report-path`、`json-path` 和 `html-path` 读取。使用 `emmy470/promptbarrier@v0.9.0` 接入，沿用 v1 配置与基线。
+- 提供 Windows x64、Linux x64、macOS arm64 与 macOS x64 的 CLI、GUI 归档及校验清单。[下载与使用](https://github.com/emmy470/promptbarrier/blob/v0.9.0/docs/binaries.md) · [离线报告](https://github.com/emmy470/promptbarrier/blob/v0.9.0/docs/gate-config.md#离线报告)
+
 ## v0.8.0 · 2026-12-25
 
 - 新增内置免密钥演示 `promptbarrier demo`（支持 `--format text|json`）与桌面端「运行示例」。演示使用包内合成客服摘要用例、固定模拟回复和本机回环端点，依次展示正常 `4/4`（退出码 `0`）、发票摘要误含合成邮箱 `3/4`（加权通过率 `75%`，达到 `min_pass_rate` 但 `invoice-resend` 触发 `fail_on_critical_tag`，退出码 `1`）与恢复 `4/4`（退出码 `0`）。演示不写入用户配置或基线，界面与报告不展示原始回复或合成邮箱。

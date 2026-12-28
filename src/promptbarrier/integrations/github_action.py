@@ -12,13 +12,13 @@ from promptbarrier.baseline.diff import GateIssue, GateResult, evaluate_gate
 from promptbarrier.baseline.store import baseline_path, load_baseline
 from promptbarrier.config import ConfigError, load_config
 from promptbarrier.report import OutputFormat, render_results
-from promptbarrier.runner.evaluation import evaluate
+from promptbarrier.runner.evaluation import CaseResult, evaluate
 
 _SUMMARY_LIMIT = 60_000
 
 
 def main() -> None:
-    report, exit_code = asyncio.run(
+    results, gate = asyncio.run(
         _run(
             Path(os.environ["PROMPTBARRIER_CONFIG"]),
             os.environ["PROMPTBARRIER_ENDPOINTS"],
@@ -27,7 +27,11 @@ def main() -> None:
     )
     target = Path(mkdtemp(prefix="promptbarrier-", dir=os.environ["RUNNER_TEMP"]))
     report_path = target / "report.md"
+    report = render_results(results, OutputFormat.MARKDOWN, gate=gate) + "\n"
     report_path.write_text(report, encoding="utf-8", newline="\n")
+    for fmt in (OutputFormat.JSON, OutputFormat.HTML):
+        content = render_results(results, fmt, gate=gate) + "\n"
+        (target / f"report.{fmt}").write_text(content, encoding="utf-8", newline="\n")
 
     summary = _summary(report)
     summary_path = report_path
@@ -39,11 +43,14 @@ def main() -> None:
         file.write(summary)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8", newline="\n") as file:
         file.write(
-            f"exit-code={exit_code}\nreport-path={report_path}\nsummary-path={summary_path}\n"
+            f"exit-code={gate.exit_code}\nreport-path={report_path}\nsummary-path={summary_path}\n"
+            f"json-path={target / 'report.json'}\nhtml-path={target / 'report.html'}\n"
         )
 
 
-async def _run(config_path: Path, endpoints: str, require_baseline: str) -> tuple[str, int]:
+async def _run(
+    config_path: Path, endpoints: str, require_baseline: str
+) -> tuple[list[CaseResult], GateResult]:
     try:
         names = _parse_endpoints(endpoints)
         required = require_baseline.lower()
@@ -60,7 +67,7 @@ async def _run(config_path: Path, endpoints: str, require_baseline: str) -> tupl
     except ConfigError as exc:
         results = []
         gate = GateResult(exit_code=2, issues=[GateIssue(rule="configuration", message=str(exc))])
-    return render_results(results, OutputFormat.MARKDOWN, gate=gate) + "\n", gate.exit_code
+    return results, gate
 
 
 def _parse_endpoints(value: str) -> tuple[str, ...] | None:
