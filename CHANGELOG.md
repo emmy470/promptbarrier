@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.9.1 · 2027-01-02
+
+- 桌面端按 G0–G3 更新为三区布局：顶部标题与版本、左侧输入与筛选、右侧评测概览与结果、底部状态与操作栏；颜色、间距和 DPI 缩放统一到 `gui_theme.py` 的 token 契约。
+- 新增首次运行引导、无结果空状态、中文/English 界面切换、运行中用时提示与取消按钮；门禁诊断支持双击或回车跳转到对应用例与失败断言；错误通过底部提示条和对话框反馈，操作按钮按配置、结果与忙碌状态启用或禁用。
+- 「新建评测项目…」对话框增加实时禁用态、内联错误反馈、Tab 焦点与 DPI 适配。界面和报告仍不展示原始模型回复，密钥只提示环境变量状态。
+- 新增[模型单价参考](https://github.com/emmy470/promptbarrier/blob/v0.9.1/docs/pricing.md)：按公开页面给出 USD/1M 标价快照、`price_per_1k_*` 换算和不同计价口径说明；费用仍按用户配置估算。
+- `gate.yaml` v1、v1 基线、CLI 退出码与 GitHub Action 接口保持兼容。提供 Windows x64、Linux x64、macOS arm64 与 macOS x64 的 CLI、GUI 归档及校验清单。[下载与使用](https://github.com/emmy470/promptbarrier/blob/v0.9.1/docs/binaries.md)
+
 ## v0.9.0 · 2026-12-28
 
 - 新增离线报告。`promptbarrier report --input demo.json --format html -o demo.html` 可把 `demo --format json` 的三个场景做成一份独立网页。支持读取 v0.8.0 和 v0.9.0 的评测 JSON、桌面导出和 Action 结果，也可用 `--format md` 输出 Markdown。

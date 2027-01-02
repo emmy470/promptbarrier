@@ -7,6 +7,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from promptbarrier.baseline.diff import EndpointMetrics, GateResult
+from promptbarrier.gui_theme import (
+    GATE_STATUS_COLORS as GATE_STATUS_COLORS,
+)
+from promptbarrier.gui_theme import (
+    NOT_RUN_COLOR as NOT_RUN_COLOR,
+)
+from promptbarrier.gui_theme import (
+    STATUS_COLORS as STATUS_COLORS,
+)
 from promptbarrier.runner.evaluation import CaseResult
 
 STATUS_ORDER = ("pass", "flaky", "fail", "error")
@@ -16,11 +25,11 @@ STATUS_LABELS = {
     "fail": "失败",
     "error": "错误",
 }
-STATUS_COLORS = {
-    "pass": "#16794C",
-    "flaky": "#B26A00",
-    "fail": "#C0392B",
-    "error": "#6F42C1",
+STATUS_LABELS_EN = {
+    "pass": "Pass",
+    "flaky": "Flaky",
+    "fail": "Fail",
+    "error": "Error",
 }
 GATE_STATUS_LABELS = {
     0: "通过",
@@ -28,19 +37,41 @@ GATE_STATUS_LABELS = {
     2: "配置错误",
     3: "执行错误",
 }
+GATE_STATUS_LABELS_EN = {
+    0: "Passed",
+    1: "Blocked",
+    2: "Config error",
+    3: "Execution error",
+}
 GATE_STATUS_DETAILS = {
     0: "门禁通过",
     1: "门禁阈值未通过",
     2: "评测配置错误",
     3: "评测执行失败",
 }
-GATE_STATUS_COLORS = {
-    0: "#16794C",
-    1: "#C0392B",
-    2: "#B26A00",
-    3: "#6F42C1",
+GATE_STATUS_DETAILS_EN = {
+    0: "Gate passed",
+    1: "Gate thresholds failed",
+    2: "Configuration error",
+    3: "Execution failed",
 }
-NOT_RUN_COLOR = "#52697A"
+
+
+def status_label(language: str, status: str) -> str:
+    table = STATUS_LABELS_EN if language == "en" else STATUS_LABELS
+    return table.get(status, status)
+
+
+def gate_status_label(language: str, exit_code: int) -> str:
+    table = GATE_STATUS_LABELS_EN if language == "en" else GATE_STATUS_LABELS
+    unknown = f"Exit code {exit_code}" if language == "en" else f"退出码 {exit_code}"
+    return table.get(exit_code, unknown)
+
+
+def gate_status_detail(language: str, exit_code: int) -> str:
+    table = GATE_STATUS_DETAILS_EN if language == "en" else GATE_STATUS_DETAILS
+    unknown = f"Gate exit code {exit_code}" if language == "en" else f"门禁退出码 {exit_code}"
+    return table.get(exit_code, unknown)
 
 
 @dataclass(frozen=True)
@@ -74,6 +105,8 @@ def build_dashboard(
     results: Sequence[CaseResult],
     gate: GateResult | None,
     endpoint_name: str | None = None,
+    *,
+    language: str = "zh",
 ) -> DashboardData:
     """Summarize results, selected endpoint metrics, and gate diagnostics."""
 
@@ -93,10 +126,12 @@ def build_dashboard(
 
     exit_code = gate.exit_code if gate is not None else None
     if exit_code is None:
-        gate_label, gate_detail, gate_color = "未运行", "尚未运行评测", NOT_RUN_COLOR
+        gate_label = "Not run" if language == "en" else "未运行"
+        gate_detail = "No evaluation yet" if language == "en" else "尚未运行评测"
+        gate_color = NOT_RUN_COLOR
     else:
-        gate_label = GATE_STATUS_LABELS.get(exit_code, f"退出码 {exit_code}")
-        gate_detail = GATE_STATUS_DETAILS.get(exit_code, f"门禁退出码 {exit_code}")
+        gate_label = gate_status_label(language, exit_code)
+        gate_detail = gate_status_detail(language, exit_code)
         gate_color = GATE_STATUS_COLORS.get(exit_code, NOT_RUN_COLOR)
 
     endpoint: str | None = None
@@ -183,8 +218,11 @@ def format_cost_delta(delta: float | None, increase_pct: float | None) -> str:
     return text
 
 
-def status_segments(counts: dict[str, int]) -> tuple[tuple[str, str, int, str], ...]:
+def status_segments(
+    counts: dict[str, int], *, language: str = "zh"
+) -> tuple[tuple[str, str, int, str], ...]:
+    table = STATUS_LABELS_EN if language == "en" else STATUS_LABELS
     return tuple(
-        (status, STATUS_LABELS[status], counts.get(status, 0), STATUS_COLORS[status])
+        (status, table[status], counts.get(status, 0), STATUS_COLORS[status])
         for status in STATUS_ORDER
     )

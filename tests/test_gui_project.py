@@ -353,3 +353,48 @@ def test_generated_project_matches_cli_gui_and_github_action(
     assert action_exit_code("fail") == "1"
 
     state["mode"] = "pass"
+
+
+def test_new_project_dialog_submit_state_and_inline_feedback(
+    tmp_path: Path, tk_root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from promptbarrier.gui_theme import TOKENS
+
+    prompt = tmp_path / "ticket.md"
+    prompt.write_text("处理工单 {{ ticket_id }}，输出受理结果。", encoding="utf-8")
+    dialogs = Dialogs()
+    dialogs.install(monkeypatch)
+    app = gui.PromptBarrierApp(tk_root, config_path=tmp_path / "initial.yaml")
+    tk_root.update()
+    app._new_project()
+    dialog = app.project_dialog
+    assert dialog is not None
+    assert dialog.submit_button.instate(["disabled"])
+    assert dialog.prompt_entry.cget("takefocus") in (True, 1, "1")
+
+    dialog.load_prompt(prompt)
+    assert dialog.submit_button.instate(["disabled"])
+    dialog.variable_vars["ticket_id"].set("DEMO-42")
+    assert dialog.submit_button.instate(["disabled"])
+    dialog.base_url_var.set("https://model.example.test/v1")
+    dialog.model_var.set("demo-model")
+    dialog.expected_var.set("已受理")
+    assert dialog.submit_button.instate(["!disabled"])
+    assert dialog._px(10) == round(10 * dialog._scale)
+
+    dialog.prompt_var.set(str(tmp_path / "missing.md"))
+    assert dialog.load_prompt() is False
+    tk_root.update()
+    assert dialog.submit_button.instate(["disabled"])
+    assert str(dialog.status_label.cget("foreground")) == TOKENS.fail_color
+    assert TOKENS.fail_color == gui_project._STATUS_ERROR
+    dialog.expected_var.set("")
+    dialog.load_prompt(prompt)
+    assert dialog.submit_button.instate(["disabled"])
+    dialog.variable_vars["ticket_id"].set("DEMO-42")
+    dialog.base_url_var.set("https://model.example.test/v1")
+    dialog.model_var.set("demo-model")
+    dialog.expected_var.set("已受理")
+    assert dialog.submit_button.instate(["!disabled"])
+    dialog.close()
+    app._close()
