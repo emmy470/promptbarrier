@@ -1,0 +1,270 @@
+name: gui-screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Repository revision containing the GUI source and capture scripts
+        type: string
+        default: main
+      tag:
+        description: Release tag whose archives are verified
+        type: string
+        default: v0.9.1
+      version:
+        description: Release version whose archives are verified
+        type: string
+        default: 0.9.1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gui-screenshots-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  screenshots:
+    name: Screenshots ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: macos-arm64
+            runner: macos-15
+          - target: macos-x64
+            runner: macos-15-intel
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth imagemagick fonts-noto-cjk
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Capture GUI screenshots
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1440x900x24" \
+              uv run --no-sync python scripts/capture_gui_screenshots.py \
+              --target "$TARGET" --output "screenshots/$TARGET" --tag "$RELEASE_TAG"
+          else
+            uv run --no-sync python scripts/capture_gui_screenshots.py \
+              --target "$TARGET" --output "screenshots/$TARGET" --tag "$RELEASE_TAG"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gui-screenshots-${{ matrix.target }}
+          path: screenshots/${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 14
+
+  archives:
+    name: Archives ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: macos-arm64
+            runner: macos-15
+          - target: macos-x64
+            runner: macos-15-intel
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.11"
+
+      - name: Install Linux GUI runtime dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth fonts-noto-cjk
+
+      - name: Download, extract and smoke-test release archives
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          uv run --no-project --python 3.11 python scripts/verify_release_archives.py \
+            --target "$TARGET" --tag "$RELEASE_TAG" --version "$RELEASE_VERSION" \
+            --work-dir verify
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-verification-${{ matrix.target }}
+          path: verify/archive-verification.json
+          if-no-files-found: error
+          retention-days: 14
+
+  bundle:
+    name: Bundle verification artifacts
+    needs: [screenshots, archives]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: gui-screenshots-*
+          path: artifacts/screenshots
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-verification-*
+          path: artifacts/verification
+
+      - name: Assemble release archive
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import shutil
+          import zipfile
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"]
+          version = os.environ["RELEASE_VERSION"]
+          artifacts = Path("artifacts")
+          release = Path("release")
+          screenshots_root = release / f"promptbarrier-{version}-gui-screenshots"
+          verification_root = release / f"promptbarrier-{version}-verification"
+          screenshots_root.mkdir(parents=True, exist_ok=True)
+          verification_root.mkdir(parents=True, exist_ok=True)
+
+          screenshot_manifests = {}
+          for manifest_path in sorted(artifacts.rglob("capture-manifest.json")):
+              manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              target = manifest["target"]
+              target_dir = screenshots_root / target
+              target_dir.mkdir(parents=True, exist_ok=True)
+              for item in manifest_path.parent.iterdir():
+                  if item.is_file():
+                      shutil.copy2(item, target_dir / item.name)
+              screenshot_manifests[target] = manifest
+              print("screenshot target:", target, len(manifest["screenshots"]))
+
+          archive_manifests = {}
+          for report_path in sorted(artifacts.rglob("archive-verification.json")):
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              target = report["target"]
+              shutil.copy2(report_path, verification_root / f"archive-verification-{target}.json")
+              archive_manifests[target] = report
+              print("archive target:", target, [a["archive"] for a in report["archives"]])
+
+          expected = {"windows-x64", "linux-x64", "macos-arm64", "macos-x64"}
+          if set(screenshot_manifests) != expected:
+              raise SystemExit(f"screenshot targets incomplete: {sorted(screenshot_manifests)}")
+          if set(archive_manifests) != expected:
+              raise SystemExit(f"archive targets incomplete: {sorted(archive_manifests)}")
+          for target, manifest in screenshot_manifests.items():
+              for item in manifest["screenshots"]:
+                  path = screenshots_root / target / item["file"]
+                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  if digest != item["sha256"]:
+                      raise SystemExit(f"screenshot digest mismatch: {path}")
+          for target, report in archive_manifests.items():
+              for archive in report["archives"]:
+                  if not archive["sha256_match"]:
+                      raise SystemExit(f"archive checksum mismatch: {archive['archive']}")
+              labels = {command["label"] for command in report["commands"]}
+              required = {
+                  "cli --version",
+                  "cli demo --format json",
+                  "gui --version",
+                  "gui --check-runtime",
+                  "gui --self-test",
+              }
+              if not required.issubset(labels):
+                  raise SystemExit(f"missing smoke commands for {target}: {sorted(labels)}")
+
+          summary = {
+              "schema": "promptbarrier.release-verification/v1",
+              "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+              "tag": tag,
+              "version": version,
+              "screenshot_targets": sorted(screenshot_manifests),
+              "archive_targets": sorted(archive_manifests),
+              "screenshots": screenshot_manifests,
+              "archives": archive_manifests,
+          }
+          (verification_root / "verification-summary.json").write_text(
+              json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+
+          def zip_directory(source: Path, archive: Path, arc_root: str) -> None:
+              with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+                  for path in sorted(source.rglob("*")):
+                      if path.is_file():
+                          bundle.write(path, f"{arc_root}/{path.relative_to(source).as_posix()}")
+
+          zip_directory(
+              screenshots_root,
+              release / f"promptbarrier-{version}-gui-screenshots.zip",
+              screenshots_root.name,
+          )
+          zip_directory(
+              verification_root,
+              release / f"promptbarrier-{version}-verification.zip",
+              verification_root.name,
+          )
+          checksum_lines = []
+          for archive in sorted(release.glob("*.zip")):
+              digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+              checksum_lines.append(f"{digest}  {archive.name}")
+          (release / "SHA256SUMS.txt").write_text(
+              "\n".join(checksum_lines) + "\n", encoding="utf-8"
+          )
+          print("bundle ready:", ", ".join(sorted(p.name for p in release.iterdir())))
+          PY
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-verification-bundle
+          path: release
+          if-no-files-found: error
+          retention-days: 14
