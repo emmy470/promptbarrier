@@ -48,6 +48,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
+        id: linux_python
+        with:
+          python-version: "3.11"
+
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.5"
@@ -57,10 +63,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth imagemagick fonts-noto-cjk
+          sudo apt-get install -y libtcl8.6 libtk8.6 python3-tk xvfb xauth imagemagick fonts-noto-cjk
 
       - name: Install locked dependencies
-        run: uv sync --locked --extra dev
+        shell: bash
+        env:
+          LINUX_PYTHON: ${{ steps.linux_python.outputs.python-path }}
+        run: |
+          if [ -n "$LINUX_PYTHON" ]; then
+            uv sync --locked --extra dev --python "$LINUX_PYTHON"
+          else
+            uv sync --locked --extra dev
+          fi
 
       - name: Capture GUI screenshots
         shell: bash

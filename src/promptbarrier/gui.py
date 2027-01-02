@@ -49,7 +49,13 @@ from promptbarrier.gui_model import (
     format_api_key_summary,
 )
 from promptbarrier.gui_project import NewProjectDialog
-from promptbarrier.gui_theme import TOKENS, GuiTheme
+from promptbarrier.gui_theme import (
+    TOKENS,
+    GuiTheme,
+)
+from promptbarrier.gui_theme import (
+    ensure_gui_font_support as ensure_gui_font_support,
+)
 from promptbarrier.models import GateConfig
 from promptbarrier.project import CreatedProject
 from promptbarrier.report import OutputFormat
@@ -105,11 +111,12 @@ def _package_version() -> str:
 
 
 def gui_runtime_check() -> str:
-    """Verify that Tk can create a window and return its Tcl/Tk version."""
+    """Verify that Tk can create a window with system fonts and return Tcl/Tk version."""
 
     root = tk.Tk()
     root.withdraw()
     try:
+        ensure_gui_font_support(root)
         return str(root.tk.call("info", "patchlevel"))
     finally:
         root.destroy()
@@ -2054,6 +2061,7 @@ def run_gui(config_path: str | Path = "gate.yaml") -> int:
     _enable_high_dpi()
     root = tk.Tk()
     try:
+        ensure_gui_font_support(root)
         PromptBarrierApp(root, config_path=config_path)
         root.mainloop()
     finally:

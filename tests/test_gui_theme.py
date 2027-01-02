@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import contextlib
 import re
+import sys
 import tkinter as tk
 from collections.abc import Iterator
 from pathlib import Path
 from tkinter import ttk
+from unittest import mock
 
 import pytest
 
@@ -87,3 +89,38 @@ def test_bilingual_dashboard_labels_and_formatting() -> None:
     segments = status_segments({"pass": 2, "fail": 1}, language="en")
     assert segments[0][1] == "Pass"
     assert segments[2][1] == "Fail"
+
+
+def test_ensure_gui_font_support_rejects_core_only_fonts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from promptbarrier import gui_theme
+
+    root = mock.Mock()
+    monkeypatch.setattr(gui_theme, "font_families", lambda _root: {"fixed", ""})
+    with pytest.raises(RuntimeError, match="Xft"):
+        gui_theme.ensure_gui_font_support(root)
+
+    monkeypatch.setattr(gui_theme, "font_families", lambda _root: {"fixed", "Noto Sans CJK SC"})
+    gui_theme.ensure_gui_font_support(root)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Xft Tk font stack test")
+def test_linux_tk_exposes_xft_fonts(tk_root: tk.Tk) -> None:
+    from tkinter import font as tkfont
+
+    from promptbarrier.gui_theme import resolve_font_family
+
+    families = set(tkfont.families(tk_root))
+    assert families - {"", "fixed"}, (
+        "Tk only exposes the core `fixed` font; install python3-tk/libtk8.6 "
+        "so Tk uses Xft/fontconfig"
+    )
+    family = resolve_font_family(tk_root)
+    assert family != "fixed"
+    has_cjk_family = any(
+        any(key in name for key in ("CJK", "WenQuanYi", "PingFang", "Hei")) for name in families
+    )
+    if has_cjk_family:
+        font = tkfont.Font(root=tk_root, family=family, size=12)
+        assert font.measure("中文测试") >= 24

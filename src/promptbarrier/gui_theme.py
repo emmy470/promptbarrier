@@ -77,6 +77,27 @@ _OTHER_FAMILIES = (
     "Heiti SC",
     "WenQuanYi Micro Hei",
 )
+_CORE_FAMILIES = frozenset({"", "fixed"})
+_FONT_SUPPORT_ERROR = (
+    "当前 Python 的 Tk 仅提供核心字体 fixed，无法通过 Xft/fontconfig 加载系统字体，"
+    "中文界面无法显示。"
+    "请安装带 Xft 的系统 Tk 并使用链接它的 Python（Debian/Ubuntu: "
+    "sudo apt install python3-tk libtk8.6 fonts-noto-cjk，然后 "
+    "uv venv --python /usr/bin/python3.11）。"
+)
+
+
+def font_families(root: tk.Misc) -> set[str]:
+    """Return the font families that Tk exposes for the given root."""
+    from tkinter import font as tkfont
+
+    return {str(name) for name in tkfont.families(root)}
+
+
+def ensure_gui_font_support(root: tk.Misc) -> None:
+    """Raise a clear error when Tk cannot load system fonts beyond core `fixed`."""
+    if font_families(root) <= _CORE_FAMILIES:
+        raise RuntimeError(_FONT_SUPPORT_ERROR)
 
 
 def resolve_font_family(root: tk.Misc) -> str:

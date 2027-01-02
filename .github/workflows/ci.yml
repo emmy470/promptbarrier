@@ -15,18 +15,22 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.11"
+
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.5"
-          python-version: "3.11"
-
-      - name: Install locked dependencies
-        run: uv sync --locked --extra dev
 
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth fonts-noto-cjk
+          sudo apt-get install -y libtcl8.6 libtk8.6 python3-tk xvfb xauth fonts-noto-cjk
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev --python "${{ steps.python.outputs.python-path }}"
 
       - name: Lint
         run: uv run --no-sync ruff check .
@@ -43,7 +47,7 @@ jobs:
       - name: Build and install wheel
         run: |
           uv build --no-sources
-          uv venv "$RUNNER_TEMP/promptbarrier-wheel"
+          uv venv "$RUNNER_TEMP/promptbarrier-wheel" --python "${{ steps.python.outputs.python-path }}"
           uv pip install --python "$RUNNER_TEMP/promptbarrier-wheel/bin/python" dist/*.whl
 
       - name: CLI smoke test
