@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import sys
-import tkinter as tk
 from dataclasses import dataclass
 from math import ceil
-from tkinter import font as tkfont
-from tkinter import ttk
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import tkinter as tk
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,8 @@ _OTHER_FAMILIES = (
 
 def resolve_font_family(root: tk.Misc) -> str:
     """Pick a readable UI font while keeping the Tk default as fallback."""
+    from tkinter import font as tkfont
+
     default = str(tkfont.nametofont("TkDefaultFont", root).actual("family"))
     families = set(tkfont.families(root))
     if sys.platform == "win32":
@@ -103,6 +106,9 @@ class GuiTheme:
         return round(value * self.scale)
 
     def apply(self) -> None:
+        from tkinter import font as tkfont
+        from tkinter import ttk
+
         style = ttk.Style(self.root)
         style.theme_use("clam")
         tokens = self.tokens
