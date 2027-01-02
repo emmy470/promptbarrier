@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## v0.9.0
+## v0.9.0 · 2026-12-28
 
 - 新增离线报告。`promptbarrier report --input demo.json --format html -o demo.html` 可把 `demo --format json` 的三个场景做成一份独立网页。支持读取 v0.8.0 和 v0.9.0 的评测 JSON、桌面导出和 Action 结果，也可用 `--format md` 输出 Markdown。
 - `run --save-last` 可选保存最近一次评测，在同一目录运行 `promptbarrier report --last` 即可复查。转换成功返回 `0`，报告保留原门禁退出码。离线转换只读取本地结果。
