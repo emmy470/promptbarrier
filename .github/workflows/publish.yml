@@ -26,25 +26,30 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
 
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.11"
+
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.5"
-          python-version: "3.11"
 
       - name: Install Linux GUI test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libtcl8.6 libtk8.6 xvfb xauth fonts-noto-cjk
+          sudo apt-get install -y libtcl8.6 libtk8.6 python3-tk xvfb xauth fonts-noto-cjk
 
       - name: Build and verify distributions
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          SYSTEM_PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
-          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          version=$("$SYSTEM_PYTHON" -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           test "$RELEASE_TAG" = "v$version"
           uv build --no-sources
           test -f "dist/promptbarrier-$version.tar.gz"
-          uv venv "$RUNNER_TEMP/promptbarrier-wheel"
+          uv venv "$RUNNER_TEMP/promptbarrier-wheel" --python "$SYSTEM_PYTHON"
           uv pip install --python "$RUNNER_TEMP/promptbarrier-wheel/bin/python" "dist/promptbarrier-$version-py3-none-any.whl"
           test "$("$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" --version)" = "promptbarrier $version"
           "$RUNNER_TEMP/promptbarrier-wheel/bin/promptbarrier" init --help
