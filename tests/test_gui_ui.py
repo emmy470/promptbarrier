@@ -547,3 +547,171 @@ def test_desktop_entry_point_helpers(
     assert "boom" in output.err
     log = tmp_path / "local" / "promptbarrier" / "startup-error.log"
     assert "boom" in log.read_text(encoding="utf-8")
+
+
+def test_gui_layout_guide_language_focus_and_empty_state(
+    tmp_path: Path, tk_root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = write_gate(tmp_path / "gate.yaml")
+    install_http(monkeypatch, {"mode": "pass"})
+    dialogs = Dialogs()
+    dialogs.install(monkeypatch)
+    app = gui.PromptBarrierApp(tk_root, config_path=config_path)
+    tk_root.update()
+
+    assert app._guide_visible and app.guide_frame.winfo_manager() == "grid"
+    assert app._empty_visible and app.empty_state_label.winfo_manager() == "grid"
+    assert app.empty_state_var.get().startswith("尚未运行评测")
+    assert app.run_button.instate(["!disabled"])
+    assert app.export_button.instate(["disabled"])
+    assert app.update_baseline_button.instate(["!disabled"])
+    for widget in (
+        app.config_entry,
+        app.choose_button,
+        app.new_project_button,
+        app.validate_button,
+        app.run_button,
+        app.demo_button,
+        app.update_baseline_button,
+        app.export_button,
+        app.endpoint_combo,
+        app.tag_combo,
+        app.export_format_combo,
+        app.case_tree,
+        app.assertion_tree,
+        app.issue_tree,
+    ):
+        assert str(widget.cget("takefocus")).lower() in {"1", "true"}
+    for sequence in (
+        "<F5>",
+        "<Control-Return>",
+        "<Control-o>",
+        "<Control-n>",
+        "<Control-e>",
+        "<Escape>",
+    ):
+        assert tk_root.bind(sequence)
+
+    app.language_var.set("English")
+    tk_root.update()
+    assert app.language == "en"
+    assert app.header_title.cget("text") == "PromptBarrier · Prompt regression gate"
+    assert app.run_button.cget("text") == "Run gate  F5"
+    assert app.new_project_button.cget("text") == "New project…"
+    assert app.case_tree.heading("case", "text") == "Case"
+    assert app.issue_tree.heading("message", "text") == "Message"
+    assert tuple(app.endpoint_combo.cget("values")) == (gui.ALL_ENDPOINTS_EN, "candidate")
+    assert app.empty_state_var.get().startswith("No evaluation yet")
+    assert app.guide_title_var.get() == "Getting started"
+    app.language_var.set("中文")
+    tk_root.update()
+    assert app.language == "zh"
+    assert app.header_title.cget("text") == "PromptBarrier · 提示词回归门禁"
+    assert app.run_button.cget("text") == "运行评测  F5"
+    assert app.case_tree.heading("case", "text") == "用例"
+    assert tuple(app.endpoint_combo.cget("values")) == (gui.ALL_ENDPOINTS, "candidate")
+
+    app.run_evaluation()
+    wait_for(
+        tk_root,
+        lambda: not app._busy and app.gate is not None and app.gate.exit_code == 0,
+    )
+    assert not app._guide_visible and app.guide_frame.winfo_manager() == ""
+    assert not app._empty_visible and app.empty_state_label.winfo_manager() == ""
+    assert app.export_button.instate(["!disabled"])
+    app._close()
+
+
+def test_gui_error_feedback_and_diagnostic_jump(
+    tmp_path: Path, tk_root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from promptbarrier.gui_theme import TOKENS
+
+    dialogs = Dialogs()
+    dialogs.install(monkeypatch)
+    app = gui.PromptBarrierApp(tk_root, config_path=tmp_path / "missing.yaml")
+    tk_root.update()
+    assert app.run_button.instate(["disabled"])
+    assert app.validate_button.instate(["disabled"])
+    assert app.update_baseline_button.instate(["disabled"])
+    assert app.export_button.instate(["disabled"])
+
+    invalid = tmp_path / "invalid.yaml"
+    invalid.write_text("version: [\n", encoding="utf-8")
+    dialogs.open_path = str(invalid)
+    app._choose_config()
+    tk_root.update()
+    assert app.notice_var.get().startswith("配置错误")
+    assert str(app.notice_label.cget("foreground")) == TOKENS.fail_color
+    assert app.run_button.instate(["disabled"])
+    assert any("配置错误" in item for item in dialogs.errors)
+
+    config_path = write_gate(tmp_path / "gate.yaml")
+    document = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    document["thresholds"] = {"fail_on_critical_tag": True}
+    document["cases"][1]["tags"] = ["detail", "critical"]
+    config_path.write_text(
+        yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    install_http(monkeypatch, {"mode": "fail"})
+    dialogs.open_path = str(config_path)
+    app._choose_config()
+    tk_root.update()
+    assert app.settings is not None
+    assert app.run_button.instate(["!disabled"])
+    assert app.update_baseline_button.instate(["!disabled"])
+
+    app.run_evaluation()
+    wait_for(
+        tk_root,
+        lambda: not app._busy and app.gate is not None and app.gate.exit_code == 1,
+    )
+    issue_iid = next(
+        iid for iid, row in app.issue_rows.items() if row is not None and row.case_id == "detail"
+    )
+    target_iid = next(iid for iid, row in app.rows.items() if row.case_id == "detail")
+    app.issue_tree.selection_set(issue_iid)
+    app._on_issue_activate()
+    assert app.case_tree.selection() == (target_iid,)
+    assert app.assertion_tree.selection()
+    assert "已定位到用例 detail" in app.notice_var.get()
+    app._close()
+
+
+def test_gui_cancel_long_running_work(
+    tmp_path: Path, tk_root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from threading import Event
+
+    config_path = write_gate(tmp_path / "gate.yaml")
+    dialogs = Dialogs()
+    dialogs.install(monkeypatch)
+    app = gui.PromptBarrierApp(tk_root, config_path=config_path)
+    tk_root.update()
+
+    started = Event()
+    release = Event()
+    completed: list[int] = []
+
+    def slow_work() -> int:
+        started.set()
+        release.wait(5)
+        return 99
+
+    app._start_work(slow_work, completed.append, "正在处理…", "处理失败")
+    wait_for(tk_root, lambda: started.is_set())
+    assert app._busy
+    assert app.cancel_button.winfo_manager() == "grid"
+    assert app.cancel_button.instate(["!disabled"])
+    assert app.progress.winfo_manager() == "grid"
+    assert app.run_button.instate(["disabled"])
+    app._cancel_work()
+    assert not app._busy
+    assert app.status_var.get() == "已取消当前操作。"
+    assert app.cancel_button.winfo_manager() == ""
+    assert app.progress.winfo_manager() == ""
+    assert app.run_button.instate(["!disabled"])
+    release.set()
+    wait_for(tk_root, lambda: not app._busy)
+    assert completed == []
+    app._close()

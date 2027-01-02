@@ -14,7 +14,7 @@
 
 ## 费用怎么估算
 
-在 `gate.yaml` 对应的 `endpoints` 条目里填写 `price_per_1k_input` 和 `price_per_1k_output`，单位均为 USD／千 token。如果供应商标价以百万 token 为单位，将数值除以 1,000 再填写。用量取自被测端点在每个业务采样中最终成功回复的 `usage.prompt_tokens` 和 `usage.completion_tokens`。重复采样时累计全部样本。[端点配置](gate-config.md#端点与用例)
+在 `gate.yaml` 对应的 `endpoints` 条目里填写 `price_per_1k_input` 和 `price_per_1k_output`，单位均为 USD／千 token。如果供应商标价以百万 token 为单位，将数值除以 1,000 再填写。用量取自被测端点在每个业务采样中最终成功回复的 `usage.prompt_tokens` 和 `usage.completion_tokens`。重复采样时累计全部样本。常见模型的公开标价快照与换算示例见[模型单价参考](pricing.md)。[端点配置](gate-config.md#端点与用例)
 
 ```text
 单用例费用（USD）=（输入 token 数 × 输入千 token 单价 + 输出 token 数 × 输出千 token 单价）÷ 1,000
@@ -79,7 +79,7 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 
 ## 桌面图形界面怎么使用
 
-安装 CLI 后运行 `promptbarrier gui --config gate.yaml`，或从 Release 下载对应平台的 GUI 归档。界面可点击「运行示例」免密钥体验正常、阻断与恢复三个场景，点击「检查配置」离线检查配置、环境变量与基线，点击「新建评测项目…」从单个提示词文件生成并载入 v1 配置，也可选择已有配置文件、按端点和标签筛选并后台运行评测。界面展示门禁状态、加权通过率、P95 延迟、费用、逐用例结果、逐断言明细、基线对比和门禁诊断。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、HTML、JSON 或 JUnit。[桌面程序下载与运行](binaries.md#桌面图形界面)
+安装 CLI 后运行 `promptbarrier gui --config gate.yaml`，或从 Release 下载对应平台的 GUI 归档。界面可点击「运行示例」免密钥体验正常、阻断与恢复三个场景，点击「检查配置」离线检查配置、环境变量与基线，点击「新建评测项目…」从单个提示词文件生成并载入 v1 配置，也可选择已有配置文件、按端点和标签筛选并后台运行评测。界面展示门禁状态、加权通过率、P95 延迟、费用、逐用例结果、逐断言明细、基线对比和门禁诊断；支持首次引导与空状态、诊断跳转、运行用时与取消，以及中文 / English 切换。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、HTML、JSON 或 JUnit。[桌面程序下载与运行](binaries.md#桌面图形界面) · [模型单价参考](pricing.md)
 
 ## 没有模型密钥可以试用吗
 

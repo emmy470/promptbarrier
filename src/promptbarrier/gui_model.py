@@ -21,6 +21,7 @@ from promptbarrier.baseline.store import (
 from promptbarrier.config import ConfigError, load_config
 from promptbarrier.gui_dashboard import (
     STATUS_LABELS,
+    STATUS_LABELS_EN,
     format_cost,
     format_latency,
     format_latency_delta,
@@ -39,10 +40,20 @@ ASSERTION_STATUS_LABELS = {
     "fail": "失败",
     "error": "错误",
 }
+ASSERTION_STATUS_LABELS_EN = {
+    "pass": "Pass",
+    "fail": "Fail",
+    "error": "Error",
+}
 ISSUE_LEVEL_LABELS = {
     "fail": "阻断",
     "warn": "告警",
     "info": "信息",
+}
+ISSUE_LEVEL_LABELS_EN = {
+    "fail": "Block",
+    "warn": "Warn",
+    "info": "Info",
 }
 CASE_CHANGE_LABELS = {
     "added": "新增",
@@ -50,6 +61,26 @@ CASE_CHANGE_LABELS = {
     "changed": "变化",
     "unchanged": "未变化",
 }
+CASE_CHANGE_LABELS_EN = {
+    "added": "added",
+    "removed": "removed",
+    "changed": "changed",
+    "unchanged": "unchanged",
+}
+
+
+def _status_label(language: str, status: str) -> str:
+    return (STATUS_LABELS_EN if language == "en" else STATUS_LABELS).get(status, status)
+
+
+def _assertion_status_label(language: str, status: str) -> str:
+    return (ASSERTION_STATUS_LABELS_EN if language == "en" else ASSERTION_STATUS_LABELS).get(
+        status, _status_label(language, status)
+    )
+
+
+def _issue_level_label(language: str, level: str) -> str:
+    return (ISSUE_LEVEL_LABELS_EN if language == "en" else ISSUE_LEVEL_LABELS).get(level, level)
 
 
 @dataclass(frozen=True)
@@ -136,6 +167,8 @@ class GateIssueRow:
     rule: str
     location: str
     message: str
+    endpoint: str | None = None
+    case_id: str | None = None
 
 
 @dataclass
@@ -262,11 +295,17 @@ def api_key_statuses(config: GateConfig) -> list[ApiKeyStatus]:
     return statuses
 
 
-def format_api_key_summary(statuses: Sequence[ApiKeyStatus]) -> str:
+def format_api_key_summary(statuses: Sequence[ApiKeyStatus], *, language: str = "zh") -> str:
     """Build a compact readiness line that never contains key values."""
 
     if not statuses:
-        return "无需 API 密钥"
+        return "No API key required" if language == "en" else "无需 API 密钥"
+    if language == "en":
+        parts = [
+            f"{item.endpoint}: {'set' if item.configured else 'not set'} {item.variable}"
+            for item in statuses
+        ]
+        return "API keys · " + "; ".join(parts)
     parts = [
         f"{item.endpoint}：{'已设置' if item.configured else '未设置'} {item.variable}"
         for item in statuses
@@ -308,6 +347,8 @@ def case_cost_usd(result: CaseResult, endpoint: Endpoint | None) -> float | None
 def build_case_rows(
     results: Sequence[CaseResult],
     config: GateConfig,
+    *,
+    language: str = "zh",
 ) -> list[CaseRow]:
     """Convert evaluation results into rows for the case table."""
 
@@ -328,7 +369,7 @@ def build_case_rows(
                 tags=tuple(case.tags) if case is not None else (),
                 weight=case.weight if case is not None else 1,
                 status=status,
-                status_label=STATUS_LABELS.get(status, status),
+                status_label=_status_label(language, status),
                 samples=f"{result.passed_samples}/{result.total_samples}",
                 passed_samples=result.passed_samples,
                 total_samples=result.total_samples,
@@ -345,18 +386,29 @@ def build_case_detail(
     gate: GateResult | None,
     *,
     cost_usd: float | None = None,
+    language: str = "zh",
 ) -> CaseDetail:
     """Build assertion and baseline detail without exposing raw model replies."""
 
+    zh = language != "en"
     status = result.status
-    status_label = STATUS_LABELS.get(status, status)
-    summary = (
-        f"端点 {result.execution.endpoint_name} · 状态 {status_label} · "
-        f"样本 {result.passed_samples}/{result.total_samples} · "
-        f"延迟 {format_latency(result.latency_ms)}"
-    )
-    if cost_usd is not None:
-        summary += f" · 费用 {format_cost(cost_usd)}"
+    status_label = _status_label(language, status)
+    if zh:
+        summary = (
+            f"端点 {result.execution.endpoint_name} · 状态 {status_label} · "
+            f"样本 {result.passed_samples}/{result.total_samples} · "
+            f"延迟 {format_latency(result.latency_ms)}"
+        )
+        if cost_usd is not None:
+            summary += f" · 费用 {format_cost(cost_usd)}"
+    else:
+        summary = (
+            f"Endpoint {result.execution.endpoint_name} · status {status_label} · "
+            f"samples {result.passed_samples}/{result.total_samples} · "
+            f"latency {format_latency(result.latency_ms)}"
+        )
+        if cost_usd is not None:
+            summary += f" · cost {format_cost(cost_usd)}"
 
     assertion_rows: list[AssertionDetailRow] = []
     samples = result.samples
@@ -364,17 +416,24 @@ def build_case_detail(
     for sample_index, sample in enumerate(samples, start=1):
         if sample.assertion_results:
             for outcome in sample.assertion_results:
-                label = (
-                    f"样本 {sample_index} · 断言 {outcome.number}"
-                    if multi_sample
-                    else f"断言 {outcome.number}"
-                )
+                if zh:
+                    label = (
+                        f"样本 {sample_index} · 断言 {outcome.number}"
+                        if multi_sample
+                        else f"断言 {outcome.number}"
+                    )
+                else:
+                    label = (
+                        f"Sample {sample_index} · assertion {outcome.number}"
+                        if multi_sample
+                        else f"Assertion {outcome.number}"
+                    )
                 assertion_rows.append(
                     AssertionDetailRow(
                         label=label,
                         type=outcome.type,
                         status=outcome.status,
-                        status_label=ASSERTION_STATUS_LABELS.get(outcome.status, outcome.status),
+                        status_label=_assertion_status_label(language, outcome.status),
                         score_text="—" if outcome.score is None else f"{outcome.score:g}",
                         reason=single_line(outcome.reason) if outcome.reason else "",
                     )
@@ -382,20 +441,24 @@ def build_case_detail(
             continue
 
         sample_status = sample.status
-        sample_label = f"样本 {sample_index}" if multi_sample else "执行"
+        sample_label = (
+            (f"样本 {sample_index}" if multi_sample else "执行")
+            if zh
+            else (f"Sample {sample_index}" if multi_sample else "Execution")
+        )
         reason = sample.reason
         if reason is None and sample.error is not None:
             reason = sample.error.message
         assertion_rows.append(
             AssertionDetailRow(
                 label=sample_label,
-                type="执行",
+                type="执行" if zh else "Execution",
                 status=sample_status,
-                status_label=ASSERTION_STATUS_LABELS.get(
-                    sample_status, STATUS_LABELS.get(sample_status, sample_status)
-                ),
+                status_label=_assertion_status_label(language, sample_status),
                 score_text="—",
-                reason=single_line(reason) if reason else "未执行断言",
+                reason=single_line(reason)
+                if reason
+                else ("未执行断言" if zh else "No assertion ran"),
             )
         )
 
@@ -403,44 +466,80 @@ def build_case_detail(
         title=f"{result.execution.case_id} · {status_label}",
         summary=summary,
         assertions=tuple(assertion_rows),
-        baseline_text=baseline_comparison_text(result, gate),
+        baseline_text=baseline_comparison_text(result, gate, language=language),
     )
 
 
-def baseline_comparison_text(result: CaseResult, gate: GateResult | None) -> str:
+def baseline_comparison_text(
+    result: CaseResult,
+    gate: GateResult | None,
+    *,
+    language: str = "zh",
+) -> str:
     """Describe status, latency, cost, and output-digest changes for one case."""
 
+    zh = language != "en"
     if gate is None:
-        return "尚未运行门禁，无法比较基线。"
+        return "尚未运行门禁，无法比较基线。" if zh else "Gate has not run; no baseline comparison."
     comparison = gate.comparison
     if comparison is None:
-        return "本次运行没有可用的基线，无法进行基线对比。"
+        return (
+            "本次运行没有可用的基线，无法进行基线对比。"
+            if zh
+            else "No baseline is available for this run."
+        )
     endpoint_diff = comparison.endpoints.get(result.execution.endpoint_name)
     if endpoint_diff is None:
-        return "基线中未找到该端点记录。"
+        return "基线中未找到该端点记录。" if zh else "Endpoint not found in the baseline."
     case_diff = endpoint_diff.cases.get(result.execution.case_id)
     if case_diff is None:
-        return "基线中未找到该用例记录。"
+        return "基线中未找到该用例记录。" if zh else "Case not found in the baseline."
 
-    lines = [f"基线状态：{CASE_CHANGE_LABELS.get(case_diff.change, case_diff.change)}"]
-    lines.append(_baseline_record_line("基线", case_diff.baseline))
-    lines.append(_baseline_record_line("当前", case_diff.current))
+    change_label = (
+        CASE_CHANGE_LABELS.get(case_diff.change, case_diff.change)
+        if zh
+        else CASE_CHANGE_LABELS_EN.get(case_diff.change, case_diff.change)
+    )
+    lines = [f"基线状态：{change_label}" if zh else f"Baseline status: {change_label}"]
+    lines.append(_baseline_record_line("基线" if zh else "Baseline", case_diff.baseline, language))
+    lines.append(_baseline_record_line("当前" if zh else "Current", case_diff.current, language))
     if case_diff.output_changed is not None:
-        lines.append(f"回复指纹：{'已变化' if case_diff.output_changed else '未变化'}")
+        if zh:
+            lines.append(f"回复指纹：{'已变化' if case_diff.output_changed else '未变化'}")
+        else:
+            lines.append(f"Output digest: {'changed' if case_diff.output_changed else 'unchanged'}")
     if case_diff.latency_delta_ms is not None:
-        lines.append(f"延迟差：{format_latency_delta(case_diff.latency_delta_ms)}")
+        lines.append(
+            f"延迟差：{format_latency_delta(case_diff.latency_delta_ms)}"
+            if zh
+            else f"Latency delta: {format_latency_delta(case_diff.latency_delta_ms)}"
+        )
     if case_diff.cost_delta_usd is not None:
-        lines.append(f"费用差：{format_cost(case_diff.cost_delta_usd, signed=True)}")
+        lines.append(
+            f"费用差：{format_cost(case_diff.cost_delta_usd, signed=True)}"
+            if zh
+            else f"Cost delta: {format_cost(case_diff.cost_delta_usd, signed=True)}"
+        )
     if comparison.cases_digest_changed:
-        lines.append("用例指纹已变化，可通过更新基线接受新定义。")
+        lines.append(
+            "用例指纹已变化，可通过更新基线接受新定义。"
+            if zh
+            else "Case digest changed; update the baseline to accept the new definition."
+        )
     return "\n".join(lines)
 
 
-def _baseline_record_line(label: str, record: BaselineCase | None) -> str:
+def _baseline_record_line(label: str, record: BaselineCase | None, language: str = "zh") -> str:
     if record is None:
-        return f"{label}：无记录"
+        return f"{label}：无记录" if language != "en" else f"{label}: no record"
+    status = _status_label(language, record.status)
+    if language == "en":
+        return (
+            f"{label}: {status} · samples {_baseline_sample_text(record)} · "
+            f"latency {format_latency(record.latency_ms)} · cost {format_cost(record.cost_usd)}"
+        )
     return (
-        f"{label}：{STATUS_LABELS.get(record.status, record.status)} · "
+        f"{label}：{status} · "
         f"样本 {_baseline_sample_text(record)} · "
         f"延迟 {format_latency(record.latency_ms)} · 费用 {format_cost(record.cost_usd)}"
     )
@@ -452,7 +551,7 @@ def _baseline_sample_text(record: BaselineCase) -> str:
     return "1/1" if record.status == "pass" else "0/1"
 
 
-def build_gate_issues(gate: GateResult | None) -> list[GateIssueRow]:
+def build_gate_issues(gate: GateResult | None, *, language: str = "zh") -> list[GateIssueRow]:
     """Convert gate issues into rows for the diagnostics table."""
 
     if gate is None:
@@ -463,10 +562,12 @@ def build_gate_issues(gate: GateResult | None) -> list[GateIssueRow]:
         rows.append(
             GateIssueRow(
                 level=issue.level,
-                level_label=ISSUE_LEVEL_LABELS.get(issue.level, issue.level.upper()),
+                level_label=_issue_level_label(language, issue.level),
                 rule=issue.rule,
                 location=" / ".join(location_parts) if location_parts else "—",
                 message=single_line(issue.message),
+                endpoint=issue.endpoint,
+                case_id=issue.case_id,
             )
         )
     return rows

@@ -10,7 +10,7 @@ import tkinter as tk
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
@@ -215,6 +215,45 @@ def run_gui_self_test() -> None:
             root.withdraw()
             app = gui.PromptBarrierApp(root, config_path=config_path)
             root.update()
+            if not app._guide_visible or not app._empty_visible:
+                raise RuntimeError("桌面首次引导或空状态未显示")
+            if app.cancel_button.winfo_manager() != "":
+                raise RuntimeError("空闲时取消按钮不应显示")
+            app.language_var.set("English")
+            root.update()
+            if app.header_title.cget("text") != "PromptBarrier · Prompt regression gate":
+                raise RuntimeError("桌面英文切换未更新标题")
+            if app.run_button.cget("text") != "Run gate  F5":
+                raise RuntimeError("桌面英文切换未更新操作按钮")
+            if app.case_tree.heading("case", "text") != "Case":
+                raise RuntimeError("桌面英文切换未更新表头")
+            app.language_var.set("中文")
+            root.update()
+            if app.header_title.cget("text") != "PromptBarrier · 提示词回归门禁":
+                raise RuntimeError("桌面中文切换未恢复标题")
+
+            cancel_release = Event()
+            cancelled_results: list[int] = []
+
+            def cancellable_work() -> int:
+                cancel_release.wait(5)
+                return 7
+
+            app._start_work(cancellable_work, cancelled_results.append, "正在等待…", "等待失败")
+            root.update()
+            if not app._busy or app.cancel_button.winfo_manager() != "grid":
+                raise RuntimeError("运行中未显示取消按钮")
+            app._cancel_work()
+            if app._busy or app.status_var.get() != "已取消当前操作。":
+                raise RuntimeError("取消操作未结束当前任务")
+            cancel_release.set()
+            root.update()
+            sleep(0.05)
+            root.update()
+            if cancelled_results:
+                raise RuntimeError("已取消任务仍回调了结果")
+            if app._guide_visible is not True:
+                raise RuntimeError("取消后未恢复首次引导")
 
             app._run_demo()
             _wait_for(
@@ -265,6 +304,8 @@ def run_gui_self_test() -> None:
             dialog = app.project_dialog
             if dialog is None:
                 raise RuntimeError("未打开新建评测项目对话框")
+            if not dialog.submit_button.instate(["disabled"]):
+                raise RuntimeError("新建项目空表单应禁用创建按钮")
             dialog.prompt_var.set(str(project_prompt))
             dialog.detect_button.invoke()
             if dialog.variables != ("ticket_id",):
@@ -275,6 +316,8 @@ def run_gui_self_test() -> None:
             dialog.base_url_var.set(f"http://127.0.0.1:{server.server_port}/v1")
             dialog.model_var.set("selftest-model")
             dialog.expected_var.set("PROJECT-OK")
+            if dialog.submit_button.instate(["disabled"]):
+                raise RuntimeError("新建项目填写完整后应启用创建按钮")
             dialog.submit_button.invoke()
             if not project_config.is_file():
                 raise RuntimeError("新建项目未生成 gate.yaml")

@@ -15,5 +15,6 @@
 | 检查 Agent 的工具调用顺序和参数 | [多步用例配置](gate-config.md#agent-多步用例) · [退款流程示例](../examples/agent-tools/README.md) |
 | 定义端点、测试用例和断言 | [配置契约](gate-config.md#顶层字段) |
 | 建立基线，检查质量、费用和延迟 | [更新基线](gate-config.md#更新基线) · [门槛](gate-config.md#门槛) |
+| 换算或核对模型 token 单价 | [模型单价参考](pricing.md) |
 | 让 GitHub PR 自动执行门禁 | [GitHub Action 接入](github-action.md) |
 | 选工具、核对费用或排查 CI | [常见问题](faq.md) |
