@@ -290,8 +290,8 @@ def _smoke_gui(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, help="runner platform and architecture")
-    parser.add_argument("--tag", default="v0.9.1", help="release tag to verify")
-    parser.add_argument("--version", dest="version", default="0.9.1", help="package version")
+    parser.add_argument("--tag", default="v0.9.2", help="release tag to verify")
+    parser.add_argument("--version", dest="version", default="0.9.2", help="package version")
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, help="JSON report path")
     parser.add_argument(

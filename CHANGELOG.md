@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## v0.9.2 · 2027-01-02
+
+- 修复 Linux GUI 中文字形缺失：Linux 源码运行与独立 GUI 归档改用带 Xft/fontconfig 的系统 Tk 8.6（CI 与发布使用安装 `python3-tk`/`libtk8.6` 的 CPython 3.11），中文界面正常显示。
+- `--check-runtime`、`--self-test` 与 GUI 启动新增字体族检查：当 Tk 仅提供核心字体 `fixed`（no-xft 的 Tk 9 构建）时返回明确错误与修复指引，不再以空白中文界面运行。
+- 新增 Linux 字体栈回归测试（Xft 字体族与中文测宽）和字体检查单元测试，并在[桌面程序说明](https://github.com/emmy470/promptbarrier/blob/v0.9.2/docs/binaries.md)与 [FAQ](https://github.com/emmy470/promptbarrier/blob/v0.9.2/docs/faq.md) 中补充 Linux 运行要求。
+- `gate.yaml` v1、v1 基线、CLI 退出码与 GitHub Action 接口保持兼容。提供 Windows x64、Linux x64、macOS arm64 与 macOS x64 的 CLI、GUI 归档及校验清单。[下载与使用](https://github.com/emmy470/promptbarrier/blob/v0.9.2/docs/binaries.md)
+
 ## v0.9.1 · 2027-01-02
 
 - 桌面端按 G0–G3 更新为三区布局：顶部标题与版本、左侧输入与筛选、右侧评测概览与结果、底部状态与操作栏；颜色、间距和 DPI 缩放统一到 `gui_theme.py` 的 token 契约。

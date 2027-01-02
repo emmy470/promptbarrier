@@ -197,6 +197,7 @@ Python 调用方可将已校验的 `TextAssertion` 和 `completion.text` 传给 
 - 门禁诊断表支持双击或回车跳转到对应用例与首个失败断言；关键操作按配置有效性、结果可用性、演示模式和忙碌状态启用或禁用，错误同时显示在底部提示条与对话框中。
 - 颜色、间距、字体与 DPI 缩放由 `gui_theme.py` 统一提供（浅蓝背景 `#edf2f8`、白色面板 `#ffffff`、正文 `#172b44`、次要文字 `#475a71`、边框 `#c9d6e6`、强调 `#1558a7` 与 pass/fail/warn/error 语义色），样式契约由测试固定。
 - 独立桌面入口支持 `--check-runtime` 和 `--self-test`；启动失败时写入诊断日志，路径见[桌面程序说明](binaries.md#桌面图形界面)。
+- Linux 上需要带 Xft/fontconfig 的系统 Tk（`python3-tk`、`libtk8.6`）与中文字体；Tk 仅提供核心字体 `fixed` 时 `--check-runtime`、`--self-test` 与 GUI 启动会报出明确错误与修复指引。
 
 ## 运行
 

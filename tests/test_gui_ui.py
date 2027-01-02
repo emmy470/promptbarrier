@@ -168,8 +168,11 @@ def test_gui_runtime_helpers(
             self.destroyed = True
 
     fake_root = FakeTk()
+    checked: list[object] = []
+    monkeypatch.setattr(gui, "ensure_gui_font_support", checked.append)
     monkeypatch.setattr(gui.tk, "Tk", lambda: fake_root)
     assert gui.gui_runtime_check() == "8.6.12"
+    assert checked == [fake_root]
     assert fake_root.withdrawn and fake_root.destroyed
 
     def missing(_name: str) -> str:
@@ -496,7 +499,7 @@ def test_run_gui_enters_and_leaves_event_loop(
 ) -> None:
     try:
         gui.gui_runtime_check()
-    except tk.TclError as exc:
+    except (tk.TclError, RuntimeError) as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
     config_path = write_gate(tmp_path / "gate.yaml")
@@ -515,7 +518,7 @@ def test_run_gui_enters_and_leaves_event_loop(
 def test_desktop_self_test_end_to_end() -> None:
     try:
         gui.gui_runtime_check()
-    except tk.TclError as exc:
+    except (tk.TclError, RuntimeError) as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
     from promptbarrier.desktop_selftest import run_gui_self_test

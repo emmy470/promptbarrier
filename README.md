@@ -41,16 +41,16 @@ promptbarrier gui --config gate.yaml
 也可以用 uv 从 GitHub 发布标签安装。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.9.1"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.9.2"
 ```
 
-GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序与桌面图形界面。[下载 v0.9.1](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.1) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Release 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 的独立命令行程序与桌面图形界面。[下载 v0.9.2](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.2) · [平台与校验方法](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.9.1`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+项目自 `v0.1.1` 起使用 `promptbarrier` 命令。升级 Action 时将 `uses:` 改为 `emmy470/promptbarrier@v0.9.2`，原有 `gate.yaml` 和 v1 基线可直接使用。[Action 接入](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## 桌面图形界面
 
-在已安装 CLI 的环境中运行 `promptbarrier gui --config gate.yaml`，或从 GitHub Release 下载对应平台的 GUI 归档。Windows 解压后双击 `promptbarrier-gui.exe`，macOS 打开 `promptbarrier.app`，Linux 运行 `./promptbarrier-gui`。
+在已安装 CLI 的环境中运行 `promptbarrier gui --config gate.yaml`，或从 GitHub Release 下载对应平台的 GUI 归档。Windows 解压后双击 `promptbarrier-gui.exe`，macOS 打开 `promptbarrier.app`，Linux 运行 `./promptbarrier-gui`。Linux 需要带 Xft/fontconfig 的系统 Tk（`python3-tk`、`libtk8.6`）与中文字体；v0.9.2 的 Linux GUI 归档已打包该运行时，若检测到 Tk 仅有核心字体 `fixed`，程序会给出明确错误与修复指引。
 
 桌面界面采用顶部标题、左侧输入与筛选、右侧概览与结果、底部状态与操作栏的三区布局，统一主题 token 与 DPI 缩放。支持「运行示例」免密钥体验正常 `4/4` → 合成邮箱泄露 `3/4` 阻断（`invoice-resend` 触发 `fail_on_critical_tag`）→ 恢复 `4/4`，支持「检查配置」离线检查 YAML、断言、源文件、环境变量与基线，也支持「新建评测项目…」（`Ctrl+N`）从单个 `.md`、`.txt` 或 `.prompt` 提示词生成并载入 v1 配置。也可选择已有配置文件、按端点和标签筛选、后台运行评测，并展示门禁状态、加权通过率、P95 延迟、估算费用、状态分布、逐用例结果、逐断言明细、基线对比和门禁诊断；首次打开有开始引导与空状态，结果页可双击诊断跳转到用例和失败断言，长任务显示用时并可取消，界面支持中文 / English 切换。更新基线时必须填写原因，评测存在配置或执行错误时不会覆盖原基线。最近一次评测可导出为 Markdown、HTML、JSON 或 JUnit。
 
@@ -255,7 +255,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.9.1
+      - uses: emmy470/promptbarrier@v0.9.2
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -309,6 +309,7 @@ Action 将同一份报告写入 Job Summary 和 PR 评论，并根据退出码�
 - [x] 内置免密钥演示、离线配置预检与桌面端从单个提示词新建评测项目
 - [x] 从评测 JSON 离线生成 Markdown 和 HTML、桌面导出 HTML、Action 同时提供三种报告
 - [x] 桌面端三区布局、统一主题 token、首次引导、诊断跳转、长任务取消与中文 / English 切换
+- [x] Linux GUI 改用带 Xft/fontconfig 的系统 Tk 构建并检测无 Xft 字体环境
 
 ## 许可、贡献与中文文档
 

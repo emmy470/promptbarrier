@@ -101,9 +101,13 @@ promptbarrier baseline update --config gate.yaml --reason "建立 CI 基线"
 
 不会。界面只展示状态、通过率、延迟、费用、断言类型与失败原因、评审得分、回复指纹是否变化和基线对比等评测信息，不展示原始模型回复；导出的 Markdown、HTML、JSON 和 JUnit 报告同样不包含原始回复。密钥检查只显示端点所需环境变量是否已设置，不读取或展示密钥值。
 
+## Linux 桌面界面中文空白怎么办
+
+这是 Tk 没有 Xft/fontconfig 支持导致的：部分 uv 托管的独立 CPython 3.11 自带 no-xft 的 Tk 9，只暴露核心字体 `fixed`，无法加载中文。`v0.9.2` 起 `--check-runtime`、`--self-test` 与 GUI 启动会直接报告该问题，而不是显示空白中文界面。解决办法：Debian/Ubuntu 安装 `sudo apt install python3-tk libtk8.6 fonts-noto-cjk`，然后用系统 Python 重建环境（`uv venv --python /usr/bin/python3.11` 后重新安装）；或直接使用 Release 中的 Linux GUI 归档，它已打包带 Xft 的系统 Tk 8.6。仅补装中文字体无法修复 no-xft 的 Tk。
+
 ## 图形界面启动失败怎么排查
 
-先用 `--check-runtime` 检查 Tk 图形环境，再用 `--self-test` 执行本机回环端点自检。启动失败时会写入诊断日志：Windows 为 `%LOCALAPPDATA%\promptbarrier\startup-error.log`，Linux 与 macOS 为 `$XDG_STATE_HOME/promptbarrier/startup-error.log`（未设置时使用 `~/.local/state/promptbarrier/startup-error.log`）。在 Linux 上通过 PyPI 使用图形界面时，系统 Python 需安装 Tk 支持（例如 Debian/Ubuntu 的 `python3-tk`）；GitHub Release 的 GUI 归档已包含 Tk 运行时。[桌面程序说明](binaries.md#桌面图形界面)
+先用 `--check-runtime` 检查 Tk 图形环境，再用 `--self-test` 执行本机回环端点自检。启动失败时会写入诊断日志：Windows 为 `%LOCALAPPDATA%\promptbarrier\startup-error.log`，Linux 与 macOS 为 `$XDG_STATE_HOME/promptbarrier/startup-error.log`（未设置时使用 `~/.local/state/promptbarrier/startup-error.log`）。在 Linux 上通过 PyPI 使用图形界面时，系统 Python 需安装 Tk 支持（例如 Debian/Ubuntu 的 `python3-tk`、`libtk8.6` 与中文字体）；GitHub Release 的 GUI 归档已包含带 Xft 的 Tk 运行时。[桌面程序说明](binaries.md#桌面图形界面)
 
 ## CI 失败怎么排查
 

@@ -43,16 +43,16 @@ promptbarrier gui --config gate.yaml
 You can also install a GitHub release tag with uv.[uv installation](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
-uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.9.1"
+uv tool install --python 3.11 "git+https://github.com/emmy470/promptbarrier.git@v0.9.2"
 ```
 
-GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel. [Download v0.9.1](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.1) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
+GitHub Releases provide standalone CLI executables and desktop GUI packages for Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel. [Download v0.9.2](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.2) · [Platforms and checksums](https://github.com/emmy470/promptbarrier/blob/main/docs/binaries.md)
 
-The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.9.1`. Existing `gate.yaml` files and v1 baselines remain compatible. [GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
+The `promptbarrier` command has been used since `v0.1.1`. To upgrade the Action, change `uses:` to `emmy470/promptbarrier@v0.9.2`. Existing `gate.yaml` files and v1 baselines remain compatible. [GitHub Action setup](https://github.com/emmy470/promptbarrier/blob/main/docs/github-action.md)
 
 ## Desktop GUI
 
-Run `promptbarrier gui --config gate.yaml` in an environment with the CLI installed, or download the GUI archive for your platform from GitHub Releases. On Windows, extract the archive and double-click `promptbarrier-gui.exe`. On macOS, open `promptbarrier.app`. On Linux, run `./promptbarrier-gui`.
+Run `promptbarrier gui --config gate.yaml` in an environment with the CLI installed, or download the GUI archive for your platform from GitHub Releases. On Windows, extract the archive and double-click `promptbarrier-gui.exe`. On macOS, open `promptbarrier.app`. On Linux, run `./promptbarrier-gui`. Linux needs a system Tk with Xft/fontconfig (`python3-tk`, `libtk8.6`) and CJK fonts; the v0.9.2 Linux GUI archive bundles that runtime, and the app reports a clear error with fix instructions when Tk only exposes the core `fixed` font.
 
 The desktop application uses a three-zone layout (title, left input/filter panel, right results, bottom status/action bar) with shared theme tokens and DPI scaling. It includes a key-free built-in demo that runs normal `4/4` → synthetic email leak `3/4` blocked (`invoice-resend` triggers `fail_on_critical_tag`) → recovered `4/4`, an offline configuration check covering YAML, assertions, source files, environment variables, and baselines, and a New Evaluation Project dialog (`Ctrl+N`) that builds and loads a v1 configuration from one `.md`, `.txt`, or `.prompt` file. You can also choose an existing configuration file, filter by endpoint and tag, and run evaluations in the background. The application shows the gate result, weighted pass rate, P95 latency, estimated cost, status distribution, case results, per-assertion details, baseline comparison, and gate diagnostics. The first launch shows a getting-started guide and empty states; diagnostics can jump to the matching case and failed assertion by double-click or Enter; long-running work shows elapsed time and can be cancelled; the interface switches between 中文 and English. Updating a baseline requires a non-empty reason and leaves the existing baseline untouched when configuration or execution errors occur. You can export the latest run as Markdown, HTML, JSON, or JUnit.
 
@@ -257,7 +257,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: emmy470/promptbarrier@v0.9.1
+      - uses: emmy470/promptbarrier@v0.9.2
         with:
           config: gate.yaml
           require_baseline: "true"
@@ -311,6 +311,7 @@ This repository tests its own GitHub Action with four synthetic support tickets.
 - [x] Key-free built-in demo, offline configuration validation, and desktop project creation from one prompt file
 - [x] Offline Markdown and HTML from saved JSON, desktop HTML export, and three report files per Action run
 - [x] Three-zone desktop layout, shared theme tokens, getting-started guide, diagnostic jump, cancellable long tasks, and 中文 / English switching
+- [x] Linux GUI built against Xft/fontconfig system Tk with detection for Tk builds that lack Xft
 
 ## License, contributions, and documentation
 

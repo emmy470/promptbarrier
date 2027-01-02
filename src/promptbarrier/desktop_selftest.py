@@ -213,6 +213,7 @@ def run_gui_self_test() -> None:
 
             root = tk.Tk()
             root.withdraw()
+            gui.ensure_gui_font_support(root)
             app = gui.PromptBarrierApp(root, config_path=config_path)
             root.update()
             if not app._guide_visible or not app._empty_visible:
