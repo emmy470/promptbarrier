@@ -1,27 +1,27 @@
 # 独立可执行文件与桌面程序
 
-从 Release 下载对应归档及 `SHA256SUMS.txt`。每个归档包含可执行程序、`LICENSE` 和依赖许可证目录，解压即可使用。[v0.9.1 下载页](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.1)
+从 Release 下载对应归档及 `SHA256SUMS.txt`。每个归档包含可执行程序、`LICENSE` 和依赖许可证目录，解压即可使用。[v0.9.2 下载页](https://github.com/emmy470/promptbarrier/releases/tag/v0.9.2)
 
 | 平台 | 命令行程序归档 | 桌面 GUI 归档 | 构建与验证环境 |
 | --- | --- | --- | --- |
-| Windows x64 | `promptbarrier-0.9.1-windows-x64.zip` | `promptbarrier-0.9.1-windows-x64-gui.zip` | Windows Server 2022 |
-| Linux x64 | `promptbarrier-0.9.1-linux-x64.tar.gz` | `promptbarrier-0.9.1-linux-x64-gui.tar.gz` | Ubuntu 22.04，glibc 2.35 |
-| macOS Apple Silicon | `promptbarrier-0.9.1-macos-arm64.tar.gz` | `promptbarrier-0.9.1-macos-arm64-gui.tar.gz` | macOS 15 arm64 |
-| macOS Intel | `promptbarrier-0.9.1-macos-x64.tar.gz` | `promptbarrier-0.9.1-macos-x64-gui.tar.gz` | macOS 15 x64 |
+| Windows x64 | `promptbarrier-0.9.2-windows-x64.zip` | `promptbarrier-0.9.2-windows-x64-gui.zip` | Windows Server 2022 |
+| Linux x64 | `promptbarrier-0.9.2-linux-x64.tar.gz` | `promptbarrier-0.9.2-linux-x64-gui.tar.gz` | Ubuntu 22.04，glibc 2.35 |
+| macOS Apple Silicon | `promptbarrier-0.9.2-macos-arm64.tar.gz` | `promptbarrier-0.9.2-macos-arm64-gui.tar.gz` | macOS 15 arm64 |
+| macOS Intel | `promptbarrier-0.9.2-macos-x64.tar.gz` | `promptbarrier-0.9.2-macos-x64-gui.tar.gz` | macOS 15 x64 |
 
 Windows 用 PowerShell 核对 ZIP 的 SHA-256 与清单中对应一行，然后解压运行。
 
 ```powershell
-Get-FileHash .\promptbarrier-0.9.1-windows-x64.zip -Algorithm SHA256
-Expand-Archive .\promptbarrier-0.9.1-windows-x64.zip -DestinationPath .\promptbarrier-bin
+Get-FileHash .\promptbarrier-0.9.2-windows-x64.zip -Algorithm SHA256
+Expand-Archive .\promptbarrier-0.9.2-windows-x64.zip -DestinationPath .\promptbarrier-bin
 .\promptbarrier-bin\promptbarrier.exe --version
 ```
 
 Linux 和 macOS 用 `shasum -a 256 文件名` 或 `sha256sum 文件名` 与清单中对应值比对。以下为 Linux x64 示例，macOS 换成对应架构的归档名。
 
 ```sh
-sha256sum promptbarrier-0.9.1-linux-x64.tar.gz
-tar -xzf promptbarrier-0.9.1-linux-x64.tar.gz
+sha256sum promptbarrier-0.9.2-linux-x64.tar.gz
+tar -xzf promptbarrier-0.9.2-linux-x64.tar.gz
 ./promptbarrier --version
 ```
 
@@ -39,7 +39,7 @@ Windows 程序未使用 Authenticode 签名。macOS 程序使用 ad hoc 签名�
 
 ### Windows
 
-解压 `promptbarrier-0.9.1-windows-x64-gui.zip` 后双击 `promptbarrier-gui.exe`。也可以从命令行传入配置：
+解压 `promptbarrier-0.9.2-windows-x64-gui.zip` 后双击 `promptbarrier-gui.exe`。也可以从命令行传入配置：
 
 ```powershell
 .\promptbarrier-gui.exe --config C:\path\to\gate.yaml
@@ -49,16 +49,18 @@ Windows 程序未使用 Authenticode 签名。macOS 程序使用 ad hoc 签名�
 
 ### Linux
 
-解压 `promptbarrier-0.9.1-linux-x64-gui.tar.gz` 后，在有桌面会话和显示服务的环境中运行：
+解压 `promptbarrier-0.9.2-linux-x64-gui.tar.gz` 后，在有桌面会话和显示服务的环境中运行：
 
 ```sh
-tar -xzf promptbarrier-0.9.1-linux-x64-gui.tar.gz
+tar -xzf promptbarrier-0.9.2-linux-x64-gui.tar.gz
 ./promptbarrier-gui --config /path/to/gate.yaml
 ```
 
+该归档已打包带 Xft/fontconfig 的系统 Tk 8.6，可直接显示中文；系统仍需安装中文字体（如 `fonts-noto-cjk` 或 `fonts-wqy-microhei`）。从源码或 PyPI 运行桌面端时，请使用链接系统 Tk 的 Python：Debian/Ubuntu 先安装 `python3-tk`、`libtk8.6` 与中文字体，再用 `/usr/bin/python3.11` 创建虚拟环境（例如 `uv venv --python /usr/bin/python3.11`）。如果 Tk 仅提供核心字体 `fixed`，`--check-runtime`、`--self-test` 与 GUI 启动会给出明确错误和修复提示。
+
 ### macOS
 
-解压 `promptbarrier-0.9.1-macos-arm64-gui.tar.gz` 或 `promptbarrier-0.9.1-macos-x64-gui.tar.gz` 后打开 `promptbarrier.app`，或从终端传入配置：
+解压 `promptbarrier-0.9.2-macos-arm64-gui.tar.gz` 或 `promptbarrier-0.9.2-macos-x64-gui.tar.gz` 后打开 `promptbarrier.app`，或从终端传入配置：
 
 ```sh
 open promptbarrier.app --args --config /path/to/gate.yaml
@@ -87,7 +89,7 @@ open promptbarrier.app --args --config /path/to/gate.yaml
 uv run --locked --no-dev --group release python scripts/build_executable.py --target linux-x64
 ```
 
-桌面 GUI 使用 `scripts/build_gui.py` 和 `packaging/promptbarrier.spec` 构建。Linux 上需要安装 `libtcl8.6`、`libtk8.6`、`xvfb`、`xauth` 和中文字体。脚本构建完成后会自动验证 `--version`、`--check-runtime` 与 `--self-test`。
+桌面 GUI 使用 `scripts/build_gui.py` 和 `packaging/promptbarrier.spec` 构建。Linux 上需要安装 `libtcl8.6`、`libtk8.6`、`python3-tk`、`xvfb`、`xauth` 和中文字体，并使用链接系统 Tk 的 CPython 3.11（uv 托管的独立 CPython 3.11 自带 no-xft Tk 9，中文无法显示）。脚本构建完成后会自动验证 `--version`、`--check-runtime` 与 `--self-test`，字体检查不通过时构建失败。
 
 ```sh
 uv run --locked --no-dev --group release python scripts/build_gui.py --target linux-x64

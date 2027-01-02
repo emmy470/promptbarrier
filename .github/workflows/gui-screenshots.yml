@@ -10,11 +10,11 @@ on:
       tag:
         description: Release tag whose archives are verified
         type: string
-        default: v0.9.1
+        default: v0.9.2
       version:
         description: Release version whose archives are verified
         type: string
-        default: 0.9.1
+        default: 0.9.2
 
 permissions:
   contents: read

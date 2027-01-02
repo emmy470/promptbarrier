@@ -206,7 +206,7 @@ def main() -> int:
     parser.add_argument("--target", required=True, help="runner platform and architecture")
     parser.add_argument("--output", type=Path, required=True, help="directory for screenshots")
     parser.add_argument("--config", type=Path, default=ROOT / "examples" / "gate.yaml")
-    parser.add_argument("--tag", default="v0.9.1", help="release tag used to compare source")
+    parser.add_argument("--tag", default="v0.9.2", help="release tag used to compare source")
     args = parser.parse_args()
 
     actual = _target()
